@@ -142,7 +142,9 @@ func TestTraitsRecharge(t *testing.T) {
 // Behemoth, la plus lourde des quatre cartes temoins (1601 x 1776 px, 2,84 millions de pixels) : le
 // calcul des traits tient sous quelques secondes (mesure du 2026-11-18 : 0,22 s). Ses ordres de grandeur
 // sont ceux de la conception (§4.2, definition b : 1 275 u, 838 jonctions) ; mesure : 1 303 u, 890
-// jonctions, 683 courbes (2 801 sans l'ecart aux ruptures), 75,4 Ko et 24,2 Ko apres gzip. La cuisson de
+// jonctions, 683 courbes (2 801 sans l'ecart aux ruptures), 75,4 Ko et 24,2 Ko apres gzip. Depuis la v1.5.0 (un rtgo
+// dequantifie entre la boite du tag) : 1 266 u, 692 jonctions, 694 courbes, 69,3 Ko et 22,9 Ko ; seules les
+// jonctions sortaient de la tolerance. La cuisson de
 // ce test n'a ni les zones nommees ni les reglages par defaut de la chaine de LevelUp (part tiree du
 // maillage 44,9 % contre 46,3 %) : 10 % en couvrent l'ecart sur les ruptures, loin de la definition a
 // (2 151 u, 1 963 jonctions) ; 15 % sur les courbes et les poids.
@@ -153,7 +155,7 @@ func TestTraitsBehemothDuree(t *testing.T) {
 		t.Errorf("traits de Behemoth en %v, attendu moins de %v", duree, dureeMaxTraits)
 	}
 	attendsProche(t, "longueur brute des ruptures (u)", b.Ruptures.LongueurBrute, 1275, 0.10)
-	attendsProche(t, "jonctions", float64(b.Jonctions), 838, 0.10)
+	attendsProche(t, "jonctions", float64(b.Jonctions), 692, 0.10)
 	attendsProche(t, "courbes", float64(b.Courbes.Polylignes), 683, 0.15)
 	attendsProche(t, "JSON des traits (Ko)", float64(brut)/1024, 75.4, 0.15)
 	attendsProche(t, "JSON des traits apres gzip (Ko)", float64(gz)/1024, 24.2, 0.15)
