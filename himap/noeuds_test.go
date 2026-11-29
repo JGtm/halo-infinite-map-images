@@ -18,16 +18,16 @@ func matPresque(a, b [9]float64) bool {
 
 // TestQuatVersRot : quaternion identite -> matrice identite ; 90 deg autour de Z -> rotation connue.
 func TestQuatVersRot(t *testing.T) {
-	id := quatVersRot([4]float64{0, 0, 0, 1})
+	id := QuatVersRot([4]float64{0, 0, 0, 1})
 	if !matPresque(id, [9]float64{1, 0, 0, 0, 1, 0, 0, 0, 1}) {
 		t.Fatalf("quat identite -> %v", id)
 	}
 	// Quaternion nul (noeud sans rotation valide) -> identite (repli).
-	if z := quatVersRot([4]float64{0, 0, 0, 0}); !matPresque(z, [9]float64{1, 0, 0, 0, 1, 0, 0, 0, 1}) {
+	if z := QuatVersRot([4]float64{0, 0, 0, 0}); !matPresque(z, [9]float64{1, 0, 0, 0, 1, 0, 0, 0, 1}) {
 		t.Fatalf("quat nul -> %v", z)
 	}
 	s := math.Sqrt2 / 2
-	rz := quatVersRot([4]float64{0, 0, s, s}) // +90 deg autour de Z
+	rz := QuatVersRot([4]float64{0, 0, s, s}) // +90 deg autour de Z
 	if !matPresque(rz, [9]float64{0, -1, 0, 1, 0, 0, 0, 0, 1}) {
 		t.Fatalf("quat 90degZ -> %v", rz)
 	}

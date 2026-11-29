@@ -61,7 +61,7 @@ type FiltreSection struct {
 	// MeshFlags est le champ `mesh flags` de la section (@+20 du pas de 60).
 	MeshFlags uint16
 	// LodFlags / LodRenderFlags sont ceux du LOD RETENU par la regle de finesse
-	// (`chooseLOD`) — pas du LOD 0, qui n'est pas forcement celui qu'on dessine.
+	// (`ChooseLOD`) — pas du LOD 0, qui n'est pas forcement celui qu'on dessine.
 	LodFlags       uint16
 	LodRenderFlags uint16
 	// Triangles est le nombre de triangles du LOD retenu, lu au descripteur d'indices. Il
@@ -97,7 +97,7 @@ func (a *RuntimeGeoAsset) FiltreDuMaillage(meshIndex int) (FiltreSection, bool) 
 	if a.geo.SectionsTarget < 0 {
 		return f, false
 	}
-	absS, sizeS := a.info.blockAbs(a.geo.SectionsTarget)
+	absS, sizeS := a.info.BlockAbs(a.geo.SectionsTarget)
 	if absS < 0 || sizeS <= 0 || sizeS%sectionStride != 0 {
 		return f, false
 	}
@@ -109,14 +109,14 @@ func (a *RuntimeGeoAsset) FiltreDuMaillage(meshIndex int) (FiltreSection, bool) 
 		return f, false
 	}
 	f.MeshFlags = u16(a.info.tag, o)
-	l, ok := a.chooseLOD(meshIndex)
+	l, ok := a.ChooseLOD(meshIndex)
 	if !ok || l.abs < 0 || l.abs+lodStride > len(a.info.tag) {
 		return f, true
 	}
 	f.LodFlags = u16(a.info.tag, l.abs+lodOffLodFlags)
 	f.LodRenderFlags = u16(a.info.tag, l.abs+lodOffLodRenderFlags)
-	if l.indexBuf < len(a.indexDescs) {
-		f.Triangles = a.indexDescs[l.indexBuf].Count / 3
+	if l.IndexBuf < len(a.indexDescs) {
+		f.Triangles = a.indexDescs[l.IndexBuf].Count / 3
 	}
 	return f, true
 }
@@ -127,18 +127,18 @@ func (a *RuntimeGeoAsset) FiltreDuMaillage(meshIndex int) (FiltreSection, bool) 
 // demande des giga-octets, alors que la ponderation par les triangles se lit dans les
 // descripteurs du tag.
 func (a *RuntimeGeoAsset) TrianglesDuMaillage(meshIndex int) (int, bool) {
-	l, ok := a.chooseLOD(meshIndex)
-	if !ok || l.indexBuf >= len(a.indexDescs) {
+	l, ok := a.ChooseLOD(meshIndex)
+	if !ok || l.IndexBuf >= len(a.indexDescs) {
 		return 0, false
 	}
-	return a.indexDescs[l.indexBuf].Count / 3, true
+	return a.indexDescs[l.IndexBuf].Count / 3, true
 }
 
 // LODsDuMaillage rend les couples (`lod flags`, `lod render flags`) de TOUS les niveaux de
 // detail d'un maillage — pas seulement de celui que la regle de finesse retient.
 func (a *RuntimeGeoAsset) LODsDuMaillage(meshIndex int) [][2]uint16 {
 	var out [][2]uint16
-	for _, l := range a.lods(meshIndex) {
+	for _, l := range a.Lods(meshIndex) {
 		if l.abs < 0 || l.abs+lodStride > len(a.info.tag) {
 			continue
 		}
@@ -156,7 +156,7 @@ func (a *RuntimeGeoAsset) LODsDuMaillage(meshIndex int) [][2]uint16 {
 // sur les memes octets — meme role que `DequantSigne` pour la dequantification. Ne jamais
 // s'en servir pour produire une carte.
 func (a *RuntimeGeoAsset) U16DuLOD(meshIndex, k, offset int) (uint16, bool) {
-	lods := a.lods(meshIndex)
+	lods := a.Lods(meshIndex)
 	if k < 0 || k >= len(lods) || lods[k].abs < 0 {
 		return 0, false
 	}
@@ -168,7 +168,7 @@ func (a *RuntimeGeoAsset) U16DuLOD(meshIndex, k, offset int) (uint16, bool) {
 }
 
 // NbLODsDuMaillage rend le nombre d'enregistrements de LOD d'un maillage.
-func (a *RuntimeGeoAsset) NbLODsDuMaillage(meshIndex int) int { return len(a.lods(meshIndex)) }
+func (a *RuntimeGeoAsset) NbLODsDuMaillage(meshIndex int) int { return len(a.Lods(meshIndex)) }
 
 // PorteLeLOD dit si un maillage possede AU MOINS UN enregistrement appartenant au niveau de
 // detail demande.

@@ -18,8 +18,8 @@ import "fmt"
 // candidat structurellement valide fait foi. Les noms de plugin restent ceux du sbsp (sans
 // valeur hors sbsp) ; ce sont les OFFSETS et TAILLES qui servent.
 func RootBlocksOfTag(tag []byte) ([]RootBlockInfo, error) {
-	for _, ti := range tagCandidates(tag) {
-		if _, _, err := ti.rootBlockRefs(); err != nil {
+	for _, ti := range TagCandidates(tag) {
+		if _, _, err := ti.RootBlockRefs(); err != nil {
 			continue
 		}
 		if info, err := ti.describeRootBlocks(); err == nil {
@@ -32,8 +32,8 @@ func RootBlocksOfTag(tag []byte) ([]RootBlockInfo, error) {
 // RawRootBlock rend les octets bruts du data-block designe par un champ tag-block racine
 // (field_offset). Diagnostic : mesurer le pas d'un enregistrement sur pieces.
 func RawRootBlock(tag []byte, fieldOffset int) ([]byte, error) {
-	for _, ti := range tagCandidates(tag) {
-		offs, targets, err := ti.rootBlockRefs()
+	for _, ti := range TagCandidates(tag) {
+		offs, targets, err := ti.RootBlockRefs()
 		if err != nil {
 			continue
 		}
@@ -41,7 +41,7 @@ func RawRootBlock(tag []byte, fieldOffset int) ([]byte, error) {
 			if o != fieldOffset {
 				continue
 			}
-			abs, size := ti.blockAbs(targets[i])
+			abs, size := ti.BlockAbs(targets[i])
 			if abs < 0 || size <= 0 || abs+size > len(ti.tag) {
 				return nil, fmt.Errorf("himap: bloc hors borne (abs=%d size=%d)", abs, size)
 			}

@@ -18,8 +18,8 @@ import (
 	"github.com/JGtm/halo-infinite-files-reader/mapvar"
 )
 
-func mustRoot(ti tagInfo) int {
-	r, err := ti.rootBlockIndex()
+func mustRoot(ti TagInfo) int {
+	r, err := ti.RootBlockIndex()
 	if err != nil {
 		return 0
 	}

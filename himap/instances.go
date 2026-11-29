@@ -35,7 +35,15 @@ const (
 	// ECARTE l'instance quand le bit `mesh is custom shadow caster` est pose. Le plugin
 	// confirme l'offset au champ pres : 0xF0 `per Instance Material Block` (20 o) + 3 x _6.
 	insOffMeshFlags = 0x110
+	// insOffMateriaux : le champ tag-block `per Instance Material Block`, en tete de la meme
+	// struct. Chaque enregistrement est une reference de tag `mat ` (refMateriauStride) ; une
+	// partie de maillage designe son materiau par son RANG dans cette liste (PartMaillage).
+	insOffMateriaux = 0xF0
 )
+
+// refMateriauStride : un enregistrement `per Instance Material Block`, une reference de tag
+// (28 o), le GlobalID a +8 comme pour la reference de maillage (refOffGlobalID).
+const refMateriauStride = 0x1C
 
 // FlagMeshCustomShadowCaster : bit `mesh is custom shadow caster` de `mesh flags override`.
 // Une instance qui le porte n'est PAS de la geometrie visible — c'est un volume dedie a la
@@ -122,6 +130,13 @@ type BSPInstances struct {
 	UncompSize int        `json:"uncomp_size"`
 	Bounds     Bounds     `json:"bounds"`
 	Instances  []Instance `json:"instances"`
+	// GlobalID : le GlobalID du tag sbsp, la cle de sa structure dans le scenario du niveau.
+	GlobalID uint32 `json:"global_id"`
+	// Materiaux : les GlobalID des tags `mat ` de chaque instance, dans l'ordre de son bloc, indexes comme
+	// Instances (Materiaux[i] est celui de Instances[i]). nil quand aucune instance n'en porte ; un rang
+	// de PartMaillage hors de la liste se lit comme « materiau inconnu ». Ils vivent ici et non dans
+	// Instance, qui reste comparable.
+	Materiaux [][]uint32 `json:"materials,omitempty"`
 }
 
 // ReadModuleInstances ouvre un .module et renvoie, pour chaque tag sbsp, ses bornes
@@ -152,7 +167,7 @@ func ReadModuleInstances(modulePath string) ([]BSPInstances, error) {
 			}
 			continue
 		}
-		bi.FileIndex, bi.UncompSize = f.Index, f.UncompSize
+		bi.FileIndex, bi.GlobalID, bi.UncompSize = f.Index, f.GlobalID, f.UncompSize
 		out = append(out, bi)
 	}
 	if len(out) == 0 {
@@ -169,7 +184,7 @@ func instancesFromTag(tag []byte) (BSPInstances, error) {
 	if pluginErr != nil {
 		return BSPInstances{}, pluginErr
 	}
-	cands := tagCandidates(tag)
+	cands := TagCandidates(tag)
 	if len(cands) == 0 {
 		return BSPInstances{}, fmt.Errorf("en-tête de tag non reconnu")
 	}
@@ -184,7 +199,7 @@ func instancesFromTag(tag []byte) (BSPInstances, error) {
 	return BSPInstances{}, last
 }
 
-func instancesFromTagInfo(ti tagInfo) (BSPInstances, error) {
+func instancesFromTagInfo(ti TagInfo) (BSPInstances, error) {
 	b, _, err := boundsFromTagInfo(ti)
 	if err != nil {
 		return BSPInstances{}, err
@@ -197,7 +212,7 @@ func instancesFromTagInfo(ti tagInfo) (BSPInstances, error) {
 	if target < 0 { // bloc vide : légitime (certains BSP n'ont aucune instance)
 		return res, nil
 	}
-	abs, size := ti.blockAbs(target)
+	abs, size := ti.BlockAbs(target)
 	if abs < 0 || size < 0 || abs+size > len(ti.tag) {
 		return BSPInstances{}, fmt.Errorf("bloc instances hors borne")
 	}
@@ -205,11 +220,33 @@ func instancesFromTagInfo(ti tagInfo) (BSPInstances, error) {
 		return BSPInstances{}, fmt.Errorf("taille de bloc %d non multiple de %#x", size, instanceStride)
 	}
 	n := size / instanceStride
+	sousBlocs := ti.SousBlocsParOffset(target)
 	res.Instances = make([]Instance, 0, n)
 	for i := 0; i < n; i++ {
 		res.Instances = append(res.Instances, decodeInstance(ti.tag, abs+i*instanceStride, i))
+		if cible, ok := sousBlocs[i*instanceStride+insOffMateriaux]; ok {
+			if l := ti.MateriauxInstance(cible); len(l) > 0 {
+				if res.Materiaux == nil {
+					res.Materiaux = make([][]uint32, n)
+				}
+				res.Materiaux[i] = l
+			}
+		}
 	}
 	return res, nil
+}
+
+// MateriauxInstance lit un bloc `per Instance Material Block` (data-block cible).
+func (ti TagInfo) MateriauxInstance(cible int) []uint32 {
+	abs, size := ti.BlockAbs(cible)
+	if abs < 0 || size <= 0 || abs+size > len(ti.tag) || size%refMateriauStride != 0 {
+		return nil
+	}
+	out := make([]uint32, size/refMateriauStride)
+	for k := range out {
+		out[k] = uint32(u32(ti.tag, abs+k*refMateriauStride+refOffGlobalID))
+	}
+	return out
 }
 
 const instancesBlockName = "instanced geometry instances"
@@ -268,7 +305,7 @@ func decodeInstance(tag []byte, o, idx int) Instance {
 
 // blockByPluginName résout, PAR RANG (jamais par offset câblé), l'index du data-block
 // du champ tag-block `name` du plugin. Renvoie -1 si le bloc est vide.
-func (ti tagInfo) blockByPluginName(name string) (int, error) {
+func (ti TagInfo) blockByPluginName(name string) (int, error) {
 	rank := -1
 	for i, pb := range pluginBlocks {
 		if pb.name == name {
@@ -279,7 +316,7 @@ func (ti tagInfo) blockByPluginName(name string) (int, error) {
 	if rank < 0 {
 		return 0, fmt.Errorf("champ %q absent du plugin", name)
 	}
-	offs, targets, err := ti.rootBlockRefs()
+	offs, targets, err := ti.RootBlockRefs()
 	if err != nil {
 		return 0, err
 	}
@@ -296,9 +333,9 @@ func (ti tagInfo) blockByPluginName(name string) (int, error) {
 	return targets[rank], nil
 }
 
-// rootBlockRefs renvoie les TagBlocks (type 1) référencés depuis le root block,
+// RootBlockRefs renvoie les TagBlocks (type 1) référencés depuis le root block,
 // triés par field_offset, avec leur data-block cible.
-func (ti tagInfo) rootBlockRefs() ([]int, []int, error) {
+func (ti TagInfo) RootBlockRefs() ([]int, []int, error) {
 	tag := ti.tag
 	rootBlock := -1
 	for i := 0; i < ti.structs; i++ {
@@ -368,7 +405,7 @@ func DescribeRootBlocks(modulePath string) ([]RootBlockInfo, error) {
 	if pluginErr != nil {
 		return nil, pluginErr
 	}
-	for _, ti := range tagCandidates(tag) {
+	for _, ti := range TagCandidates(tag) {
 		if _, _, err := boundsFromTagInfo(ti); err != nil {
 			continue
 		}
@@ -377,16 +414,16 @@ func DescribeRootBlocks(modulePath string) ([]RootBlockInfo, error) {
 	return nil, fmt.Errorf("himap: en-tête de tag non reconnu")
 }
 
-func (ti tagInfo) describeRootBlocks() ([]RootBlockInfo, error) {
-	offs, targets, err := ti.rootBlockRefs()
+func (ti TagInfo) describeRootBlocks() ([]RootBlockInfo, error) {
+	offs, targets, err := ti.RootBlockRefs()
 	if err != nil {
 		return nil, err
 	}
-	rootBlock, err := ti.rootBlockIndex()
+	rootBlock, err := ti.RootBlockIndex()
 	if err != nil {
 		return nil, err
 	}
-	rootAbs, rootSize := ti.blockAbs(rootBlock)
+	rootAbs, rootSize := ti.BlockAbs(rootBlock)
 	out := make([]RootBlockInfo, 0, len(offs))
 	for i, fo := range offs {
 		info := RootBlockInfo{Rank: i, FieldOffset: fo, Target: targets[i], BlockSize: -1, Count: -1}
@@ -394,7 +431,7 @@ func (ti tagInfo) describeRootBlocks() ([]RootBlockInfo, error) {
 			info.PluginName = pluginBlocks[i].name
 		}
 		if targets[i] >= 0 {
-			_, info.BlockSize = ti.blockAbs(targets[i])
+			_, info.BlockSize = ti.BlockAbs(targets[i])
 		}
 		if c := rootAbs + fo + 0x10; fo+0x14 <= rootSize && c+4 <= len(ti.tag) {
 			info.Count = u32(ti.tag, c)
@@ -404,7 +441,9 @@ func (ti tagInfo) describeRootBlocks() ([]RootBlockInfo, error) {
 	return out, nil
 }
 
-func (ti tagInfo) rootBlockIndex() (int, error) {
+// RootBlockIndex rend le data-block de la MainStruct (type 0) de la table des structs, le bloc racine
+// du tag ; une erreur quand le tag n'en a pas.
+func (ti TagInfo) RootBlockIndex() (int, error) {
 	for i := 0; i < ti.structs; i++ {
 		b := ti.structTab + i*structEntrySize
 		if u16(ti.tag, b+0x10) == 0 {

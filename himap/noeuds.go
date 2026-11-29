@@ -16,7 +16,10 @@
 //	+12 Position   (3 x f32)
 //	+24 Rotation   (4 x f32, quaternion x,y,z,w)
 //	+40 Scale      (1 x f32, echelle uniforme — 1.0 pour les noeuds de chassis mesures)
-//	+44 inverse forward/left/up (9 f32) + +80 inverse position (3 f32) : skinning, non lus ici.
+//	+44 inverse forward/left/up (9 f32) + +80 inverse position (3 f32) : la matrice inverse de
+//	    liaison (peau), du repere modele vers le repere du noeud dans sa pose de repos :
+//	    p_noeud = avant*p.x + gauche*p.y + haut*p.z + position (trois COLONNES ;
+//	    son produit avec NodeModelTransform rend l'identite).
 package himap
 
 import (
@@ -32,6 +35,8 @@ const (
 	nodeOffPos    = 12
 	nodeOffQuat   = 24
 	nodeOffScale  = 40
+	nodeOffInvRot = 44
+	nodeOffInvPos = 80
 )
 
 // Noeud : un noeud du squelette d'un render_model, avec sa transformee LOCALE (relative au parent).
@@ -41,12 +46,16 @@ type Noeud struct {
 	Pos    [3]float64 // translation locale (m)
 	Quat   [4]float64 // rotation locale (quaternion x,y,z,w)
 	Scale  float64    // echelle uniforme locale
+	// InvAxes (avant, gauche, haut) et InvPos : la matrice inverse de liaison, colonnes puis
+	// translation (en-tete du fichier).
+	InvAxes [3][3]float64
+	InvPos  [3]float64
 }
 
 // ModeNodes marche le bloc noeuds d'un tag `mode` deja decompresse.
 func ModeNodes(tag []byte) ([]Noeud, error) {
-	for _, ti := range tagCandidates(tag) {
-		offs, targets, err := ti.rootBlockRefs()
+	for _, ti := range TagCandidates(tag) {
+		offs, targets, err := ti.RootBlockRefs()
 		if err != nil {
 			continue
 		}
@@ -60,7 +69,7 @@ func ModeNodes(tag []byte) ([]Noeud, error) {
 		if target < 0 {
 			continue
 		}
-		abs, size := ti.blockAbs(target)
+		abs, size := ti.BlockAbs(target)
 		if abs < 0 || size <= 0 || size%nodeStride != 0 || abs+size > len(ti.tag) {
 			continue
 		}
@@ -69,7 +78,7 @@ func ModeNodes(tag []byte) ([]Noeud, error) {
 	return nil, fmt.Errorf("himap: bloc noeuds du mode introuvable")
 }
 
-func (ti tagInfo) parseNodes(abs, n int) []Noeud {
+func (ti TagInfo) parseNodes(abs, n int) []Noeud {
 	out := make([]Noeud, 0, n)
 	for k := 0; k < n; k++ {
 		r := abs + k*nodeStride
@@ -83,6 +92,12 @@ func (ti tagInfo) parseNodes(abs, n int) []Noeud {
 		}
 		for a := 0; a < 4; a++ {
 			nd.Quat[a] = f32(ti.tag, r+nodeOffQuat+a*4)
+		}
+		for c := 0; c < 3; c++ {
+			for a := 0; a < 3; a++ {
+				nd.InvAxes[c][a] = f32(ti.tag, r+nodeOffInvRot+(c*3+a)*4)
+			}
+			nd.InvPos[c] = f32(ti.tag, r+nodeOffInvPos+c*4)
 		}
 		out = append(out, nd)
 	}
@@ -135,7 +150,7 @@ func Compose(a, b Transforme) Transforme {
 // transformeLocale rend la transformee locale d'un noeud (echelle, rotation depuis le quaternion,
 // translation).
 func transformeLocale(n Noeud) Transforme {
-	return Transforme{Scale: n.Scale, Rot: quatVersRot(n.Quat), Trans: n.Pos}
+	return Transforme{Scale: n.Scale, Rot: QuatVersRot(n.Quat), Trans: n.Pos}
 }
 
 // NodeModelTransform compose la transformee MODEL-SPACE du noeud i : produit des transformees
@@ -159,9 +174,9 @@ func NodeModelTransform(nodes []Noeud, i int) Transforme {
 	return m
 }
 
-// quatVersRot convertit un quaternion (x,y,z,w) en matrice de rotation 3x3 row-major. Un
+// QuatVersRot convertit un quaternion (x,y,z,w) en matrice de rotation 3x3 row-major. Un
 // quaternion nul (0,0,0,0) — noeud sans rotation valide — rend l'identite.
-func quatVersRot(q [4]float64) [9]float64 {
+func QuatVersRot(q [4]float64) [9]float64 {
 	x, y, z, w := q[0], q[1], q[2], q[3]
 	n := x*x + y*y + z*z + w*w
 	if n < 1e-9 {

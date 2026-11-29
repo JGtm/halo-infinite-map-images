@@ -96,7 +96,7 @@ func TestFiltresReclaimerIsolation(t *testing.T) {
 	if err != nil {
 		t.Skipf("index Forge indisponible : %v", err)
 	}
-	modeles := modeleParType(t.Context(), objets, idx, forge)
+	modeles := ModeleParType(t.Context(), objets, idx, forge)
 
 	comptes := map[int32]int{}
 	for _, o := range objets {
@@ -114,7 +114,7 @@ func TestFiltresReclaimerIsolation(t *testing.T) {
 			sansModele += n
 			continue
 		}
-		a := ouvreAsset(t.Context(), idx, m.id, m.groupe)
+		a := OuvreAsset(t.Context(), idx, m.ID, m.Groupe)
 		if a == nil {
 			sansModele += n
 			continue

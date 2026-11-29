@@ -309,14 +309,24 @@ func f32(b []byte, o int) float64 {
 	return float64(math.Float32frombits(binary.LittleEndian.Uint32(b[o:])))
 }
 
-type tagInfo struct {
+// TagInfo est l'en-tete lu d'un tag decompresse du jeu : les tables des dependances, des data-blocks,
+// des structs et des references de donnees, avec les octets du tag. Il s'obtient par
+// MeilleurTagInfo ou TagCandidates et se lit par ses methodes (BlockAbs, SubBlockTarget,
+// RootBlockIndex, ...) ; ses champs restent prives.
+type TagInfo struct {
 	tag        []byte
 	headerSize int
+	// dataSize : taille de la section des donnees de tag, qui precede la section des donnees
+	// de ressource (cf. BlockAbsSection).
+	dataSize   int
 	deps       int
 	dataBlocks int
 	structs    int
 	blockTab   int
 	structTab  int
+	// dataRefs : le compte de la table des references de donnees qui suit la table des structs
+	// (0x14 o par entree, cf. donneesDuChamp).
+	dataRefs int
 }
 
 // tagHeaderScan : bornes du balayage du couple (headerSize, dataSize) dans l'en-tête.
@@ -328,12 +338,12 @@ const (
 	structEntrySize   = 0x20
 )
 
-// tagCandidates énumère les positions plausibles du couple (headerSize, dataSize).
+// TagCandidates énumère les positions plausibles du couple (headerSize, dataSize).
 // La somme vaut la taille du tag, éventuellement augmentée d'une 3e section
 // (certains sbsp, ex. ctf_bazaar, en portent une). L'ambiguïté est levée en aval par
 // la validation structurelle.
-func tagCandidates(tag []byte) []tagInfo {
-	var out []tagInfo
+func TagCandidates(tag []byte) []TagInfo {
+	var out []TagInfo
 	for _, withThird := range []bool{false, true} {
 		for H := tagHeaderScanFrom; H <= tagHeaderScanTo && H+12 <= len(tag); H += 4 {
 			hs, ds := u32(tag, H), u32(tag, H+4)
@@ -351,12 +361,14 @@ func tagCandidates(tag []byte) []tagInfo {
 			if sum != len(tag) {
 				continue
 			}
-			ti := tagInfo{
+			ti := TagInfo{
 				tag:        tag,
 				headerSize: hs,
+				dataSize:   ds,
 				deps:       u32(tag, H-0x20),
 				dataBlocks: u32(tag, H-0x1C),
 				structs:    u32(tag, H-0x18),
+				dataRefs:   u32(tag, H-0x14),
 			}
 			ti.blockTab = H + 0x18 + ti.deps*depEntrySize
 			ti.structTab = ti.blockTab + ti.dataBlocks*blockEntrySize
@@ -370,7 +382,9 @@ func tagCandidates(tag []byte) []tagInfo {
 	return out
 }
 
-func (ti tagInfo) blockAbs(idx int) (int, int) {
+// BlockAbs rend la position, dans les octets du tag, et la taille du data-block `idx`. Le bloc n'est
+// pas valide pour autant : l'appelant verifie abs >= 0 et abs+taille <= len(Octets()).
+func (ti TagInfo) BlockAbs(idx int) (int, int) {
 	b := ti.blockTab + idx*blockEntrySize
 	size := u32(ti.tag, b)
 	abs := u64(ti.tag, b+8)
@@ -380,12 +394,27 @@ func (ti tagInfo) blockAbs(idx int) (int, int) {
 	return abs, size
 }
 
+// Sections d'un data-block (u16 a +6 de son entree) : en-tete, donnees de tag, donnees de
+// ressource. BlockAbs ne distingue que la premiere des autres ; les constantes d'un materiau
+// vivent dans la troisieme.
+const sectionRessource = 2
+
+// BlockAbsSection est BlockAbs pour un bloc qui peut vivre dans la section des donnees de
+// ressource, placee apres l'en-tete et les donnees de tag.
+func (ti TagInfo) BlockAbsSection(idx int) (int, int) {
+	abs, size := ti.BlockAbs(idx)
+	if u16(ti.tag, ti.blockTab+idx*blockEntrySize+6) == sectionRessource {
+		abs += ti.dataSize
+	}
+	return abs, size
+}
+
 func boundsFromTag(tag []byte) (Bounds, int, error) {
 	pluginOnce.Do(loadPlugin)
 	if pluginErr != nil {
 		return Bounds{}, 0, pluginErr
 	}
-	cands := tagCandidates(tag)
+	cands := TagCandidates(tag)
 	if len(cands) == 0 {
 		return Bounds{}, 0, fmt.Errorf("en-tête de tag non reconnu")
 	}
@@ -400,7 +429,7 @@ func boundsFromTag(tag []byte) (Bounds, int, error) {
 	return Bounds{}, 0, last
 }
 
-func boundsFromTagInfo(ti tagInfo) (Bounds, int, error) {
+func boundsFromTagInfo(ti TagInfo) (Bounds, int, error) {
 	rootBlock, err := rootBlockIndex(ti)
 	if err != nil {
 		return Bounds{}, 0, err
@@ -410,7 +439,7 @@ func boundsFromTagInfo(ti tagInfo) (Bounds, int, error) {
 	if err != nil {
 		return Bounds{}, 0, err
 	}
-	rootAbs, rootSize := ti.blockAbs(rootBlock)
+	rootAbs, rootSize := ti.BlockAbs(rootBlock)
 	if rootAbs < 0 || fieldOff+24 > rootSize || rootAbs+fieldOff+24 > len(ti.tag) {
 		return Bounds{}, 0, fmt.Errorf("offset hors du root block")
 	}
@@ -425,7 +454,7 @@ func boundsFromTagInfo(ti tagInfo) (Bounds, int, error) {
 
 // rootBlockIndex rend l'indice du bloc porté par la MainStruct (type 0) de la table de
 // structures, ou une erreur si elle est absente / hors des bornes de la table de blocs.
-func rootBlockIndex(ti tagInfo) (int, error) {
+func rootBlockIndex(ti TagInfo) (int, error) {
 	for i := 0; i < ti.structs; i++ {
 		b := ti.structTab + i*structEntrySize
 		if u16(ti.tag, b+0x10) != 0 { // MainStruct
@@ -442,7 +471,7 @@ func rootBlockIndex(ti tagInfo) (int, error) {
 
 // rootTagBlockOffsets rend les field_offsets DISTINCTS des TagBlocks (type 1) référencés
 // depuis le root block, triés croissant — c'est la suite que l'on aligne sur celle du plugin.
-func rootTagBlockOffsets(ti tagInfo, rootBlock int) []int {
+func rootTagBlockOffsets(ti TagInfo, rootBlock int) []int {
 	var offs []int
 	seen := map[int]bool{}
 	for i := 0; i < ti.structs; i++ {

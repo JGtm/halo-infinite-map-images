@@ -18,7 +18,7 @@ import (
 	"github.com/JGtm/halo-infinite-files-reader/himodule"
 )
 
-func litStsePolygones(t *testing.T, chemin string) ([][][3]float64, tagInfo) {
+func litStsePolygones(t *testing.T, chemin string) ([][][3]float64, TagInfo) {
 	t.Helper()
 	m, err := himodule.Open(chemin)
 	if err != nil {
@@ -29,14 +29,14 @@ func litStsePolygones(t *testing.T, chemin string) ([][][3]float64, tagInfo) {
 		if err != nil {
 			continue
 		}
-		ti, err := meilleurTagInfo(tag)
+		ti, err := MeilleurTagInfo(tag)
 		if err != nil {
 			continue
 		}
 		var polys [][][3]float64
-		for _, l := range liensBlocs(ti) {
-			abs, size := ti.blockAbs(l.target)
-			c := compteChamp(ti, l)
+		for _, l := range LiensBlocs(ti) {
+			abs, size := ti.BlockAbs(l.Target)
+			c := CompteChamp(ti, l)
 			if c < 2 || size != c*12 {
 				continue
 			}
@@ -50,7 +50,7 @@ func litStsePolygones(t *testing.T, chemin string) ([][][3]float64, tagInfo) {
 		return polys, ti
 	}
 	t.Fatal("aucun stse lisible")
-	return nil, tagInfo{}
+	return nil, TagInfo{}
 }
 
 func TestSondeStseDump(t *testing.T) {
@@ -74,14 +74,14 @@ func TestSondeStseDump(t *testing.T) {
 				t.Logf("  poly[%d] : %d sommets, z [%.1f ; %.1f], sommets %v", i, len(p), zmin, zmax, p)
 			}
 			// Blocs 36 o et 16 o : dump brut.
-			for _, l := range liensBlocs(ti) {
-				abs, size := ti.blockAbs(l.target)
-				c := compteChamp(ti, l)
+			for _, l := range LiensBlocs(ti) {
+				abs, size := ti.BlockAbs(l.Target)
+				c := CompteChamp(ti, l)
 				if c < 2 || (size != c*36 && size != c*16) {
 					continue
 				}
 				stride := size / c
-				t.Logf("  bloc %d : %d x %d o", l.target, c, stride)
+				t.Logf("  bloc %d : %d x %d o", l.Target, c, stride)
 				for i := 0; i < c && i < 10; i++ {
 					dumpRecord(t, ti.tag, abs+i*stride, stride, "   ")
 				}

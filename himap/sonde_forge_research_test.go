@@ -112,7 +112,7 @@ func TestSondeForgeF1VagabondModele(t *testing.T) {
 			t.Errorf("food %d : extraction : %v", id, err)
 			continue
 		}
-		ti, err := meilleurTagInfo(tag)
+		ti, err := MeilleurTagInfo(tag)
 		if err != nil {
 			t.Errorf("food %d : %v", id, err)
 			continue
@@ -233,11 +233,11 @@ func TestSondeForgeF1RootHash(t *testing.T) {
 		if err != nil {
 			continue
 		}
-		ti, err := meilleurTagInfo(tag)
+		ti, err := MeilleurTagInfo(tag)
 		if err != nil {
 			continue
 		}
-		abs, size := ti.blockAbs(mustRoot(ti))
+		abs, size := ti.BlockAbs(mustRoot(ti))
 		if size < 12 {
 			continue
 		}

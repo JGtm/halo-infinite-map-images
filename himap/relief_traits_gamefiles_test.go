@@ -107,23 +107,25 @@ func mesureTraits(t *testing.T, rel *Relief) (BilanTraits, time.Duration, int, i
 	return b, duree, len(brut), z.Len()
 }
 
-// Recharge : la longueur brute des ruptures et le nombre de jonctions de la conception (§4.2, definition
-// b : 1 172 u et 919 jonctions), les courbes et le poids des traits, et le determinisme sur une vraie
-// carte. Mesure du 2026-11-18 : 1 181,8 u, 920 jonctions, 44 courbes, 44,0 Ko et 12,3 Ko apres gzip.
-// Recharge est faite de sols plats : ses rares courbes sont ses rampes. Sans l'ecart aux ruptures
-// (RayonSansCourbePresDUneRupture), le lissage doublait chaque mur et donnait 1 584 courbes et 107,8 Ko ;
-// la borne haute des courbes l'interdit. La cuisson de ce test omet les zones nommees que la conception
-// avait (part du relief tiree du maillage 13,6 % contre 13,8 %, TestReliefRecharge) : 5 % sur la longueur
-// et les jonctions en couvrent l'ecart sans laisser passer la definition a (1 322 u, 1 335 jonctions) ;
-// 25 % sur un compte de 44 courbes, 15 % sur les poids.
+// Recharge : la longueur brute des ruptures et le nombre de jonctions, les courbes et le poids des
+// traits, et le determinisme sur une vraie carte. Mesure du 2026-11-29 (v1.5.0) : 1 096,0 u, 730
+// jonctions, 46 courbes, 38,4 Ko et 11,0 Ko apres gzip. Avant la v1.5.0 (un rtgo dequantifie entre les
+// bornes de chaque maillage) la mesure etait 1 181,8 u, 920 jonctions, 44 courbes, 44,0 Ko et 12,3 Ko, celle
+// de la conception (§4.2, definition b : 1 172 u et 919 jonctions) : le dessus du rendu change avec le
+// decodage des maillages, et avec lui les marches. Recharge est faite de sols plats : ses rares courbes sont ses
+// rampes. Sans l'ecart aux ruptures (RayonSansCourbePresDUneRupture), le lissage doublait chaque mur et
+// donnait 1 584 courbes et 107,8 Ko ; la borne haute des courbes l'interdit. La cuisson de ce test omet
+// les zones nommees que la conception avait : 5 % sur la longueur et les jonctions en couvrent l'ecart
+// sans laisser passer la definition a (1 322 u, 1 335 jonctions, mesurees avant la v1.5.0) ; 25 % sur un
+// compte de 46 courbes, 15 % sur les poids.
 func TestTraitsRecharge(t *testing.T) {
 	rel := reliefCuit(t, "sgh_blueprint", ancresRecharge, calageRechargePublie, false)
 	b, _, brut, gz := mesureTraits(t, rel)
-	attendsProche(t, "longueur brute des ruptures (u)", b.Ruptures.LongueurBrute, 1172, 0.05)
-	attendsProche(t, "jonctions", float64(b.Jonctions), 919, 0.05)
-	attendsProche(t, "courbes", float64(b.Courbes.Polylignes), 44, 0.25)
-	attendsProche(t, "JSON des traits (Ko)", float64(brut)/1024, 44.0, 0.15)
-	attendsProche(t, "JSON des traits apres gzip (Ko)", float64(gz)/1024, 12.3, 0.15)
+	attendsProche(t, "longueur brute des ruptures (u)", b.Ruptures.LongueurBrute, 1096, 0.05)
+	attendsProche(t, "jonctions", float64(b.Jonctions), 730, 0.05)
+	attendsProche(t, "courbes", float64(b.Courbes.Polylignes), 46, 0.25)
+	attendsProche(t, "JSON des traits (Ko)", float64(brut)/1024, 38.4, 0.15)
+	attendsProche(t, "JSON des traits apres gzip (Ko)", float64(gz)/1024, 11.0, 0.15)
 	l := rel.Donnees.Lines
 	if len(l.Ruptures) == 0 || len(l.Courbes) == 0 || len(l.Liseres) == 0 {
 		t.Fatalf("famille vide : %d ruptures, %d courbes, %d anneaux", len(l.Ruptures), len(l.Courbes), len(l.Liseres))
@@ -140,7 +142,9 @@ func TestTraitsRecharge(t *testing.T) {
 // Behemoth, la plus lourde des quatre cartes temoins (1601 x 1776 px, 2,84 millions de pixels) : le
 // calcul des traits tient sous quelques secondes (mesure du 2026-11-18 : 0,22 s). Ses ordres de grandeur
 // sont ceux de la conception (§4.2, definition b : 1 275 u, 838 jonctions) ; mesure : 1 303 u, 890
-// jonctions, 683 courbes (2 801 sans l'ecart aux ruptures), 75,4 Ko et 24,2 Ko apres gzip. La cuisson de
+// jonctions, 683 courbes (2 801 sans l'ecart aux ruptures), 75,4 Ko et 24,2 Ko apres gzip. Depuis la v1.5.0 (un rtgo
+// dequantifie entre la boite du tag) : 1 266 u, 692 jonctions, 694 courbes, 69,3 Ko et 22,9 Ko ; seules les
+// jonctions sortaient de la tolerance. La cuisson de
 // ce test n'a ni les zones nommees ni les reglages par defaut de la chaine de LevelUp (part tiree du
 // maillage 44,9 % contre 46,3 %) : 10 % en couvrent l'ecart sur les ruptures, loin de la definition a
 // (2 151 u, 1 963 jonctions) ; 15 % sur les courbes et les poids.
@@ -151,7 +155,7 @@ func TestTraitsBehemothDuree(t *testing.T) {
 		t.Errorf("traits de Behemoth en %v, attendu moins de %v", duree, dureeMaxTraits)
 	}
 	attendsProche(t, "longueur brute des ruptures (u)", b.Ruptures.LongueurBrute, 1275, 0.10)
-	attendsProche(t, "jonctions", float64(b.Jonctions), 838, 0.10)
+	attendsProche(t, "jonctions", float64(b.Jonctions), 692, 0.10)
 	attendsProche(t, "courbes", float64(b.Courbes.Polylignes), 683, 0.15)
 	attendsProche(t, "JSON des traits (Ko)", float64(brut)/1024, 75.4, 0.15)
 	attendsProche(t, "JSON des traits apres gzip (Ko)", float64(gz)/1024, 24.2, 0.15)

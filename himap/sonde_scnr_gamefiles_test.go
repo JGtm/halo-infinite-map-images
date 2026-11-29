@@ -38,15 +38,15 @@ func TestSondeScnr(t *testing.T) {
 						t.Logf("  extraction : %v", err)
 						continue
 					}
-					ti, err := meilleurTagInfo(tag)
+					ti, err := MeilleurTagInfo(tag)
 					if err != nil {
 						t.Logf("  en-tete : %v", err)
 						continue
 					}
 					t.Logf("  deps=%d dataBlocks=%d structs=%d", ti.deps, ti.dataBlocks, ti.structs)
-					for _, l := range liensBlocs(ti) {
-						abs, size := ti.blockAbs(l.target)
-						c := compteChamp(ti, l)
+					for _, l := range LiensBlocs(ti) {
+						abs, size := ti.BlockAbs(l.Target)
+						c := CompteChamp(ti, l)
 						if c < 2 || size%c != 0 {
 							continue
 						}
@@ -73,7 +73,7 @@ func TestSondeScnr(t *testing.T) {
 						}
 						if meilleurFrac >= 0.8 {
 							t.Logf("  CANDIDAT %s bloc %d : %d records x %d o, triplet en boite a l'offset 0x%x (%.0f %%)",
-								grp, l.target, c, stride, meilleurOff, 100*meilleurFrac)
+								grp, l.Target, c, stride, meilleurOff, 100*meilleurFrac)
 						}
 					}
 				}

@@ -11,7 +11,7 @@ repository; versions are tagged `vX.Y.Z`.
 
 ## What it is
 
-One package, `himap`, built on `github.com/JGtm/halo-infinite-files-reader`:
+Two packages, built on `github.com/JGtm/halo-infinite-files-reader`: `himap` (the map and tag readers and the renderer) and `bitmapdecode` (one mip level of a `bitm` texture to an 8-bit image). `himap`:
 
 - `CuitCarteNative` renders a native map from its `.module` (placed instances, runtime
   geometry, z-buffer and normals seen from above, water, death-volume boundary) and returns the
@@ -30,6 +30,8 @@ One package, `himap`, built on `github.com/JGtm/halo-infinite-files-reader`:
   found. Empty outside Windows.
 - `ValideDeploy` checks that a folder is a `deploy` root (`<folder>/<pc|ds|any>/levels/multi`
   exists for at least one variant); the error wraps `ErrDeployInvalide` and says what is missing.
+- `TagInfo`, `RuntimeGeoAsset` and `LitBitmap` and the readers around them read the tags of the game directly; see
+  "Reading game files" below.
 
 ## What it is not
 
@@ -43,8 +45,8 @@ One package, `himap`, built on `github.com/JGtm/halo-infinite-files-reader`:
 ## Install
 
 ```
-go get github.com/JGtm/halo-infinite-map-images@v1.0.0
-go get github.com/JGtm/halo-infinite-files-reader@v1.0.0
+go get github.com/JGtm/halo-infinite-map-images@v1.5.0
+go get github.com/JGtm/halo-infinite-files-reader@v1.3.0
 ```
 
 Works from any Go module; no `replace` directive is needed. `himap` imports `github.com/JGtm/halo-infinite-files-reader`, so install both.
@@ -278,6 +280,76 @@ by its own mask, pixel by pixel.
 The principles of the relief (height per pixel, shading, contour lines, cut by floor) and the starting
 thresholds follow OpenSpartan Cartographer (Den, MIT license); the algorithm is written here, no code of
 the original is copied.
+
+## Reading game files
+
+Since v1.5.0 the readers the renderer is made of are exported, so that a program that reads other
+tag groups (materials, animations, weapons, an export to another format) builds on them instead of
+copying them. They read; they decide nothing about a map.
+
+- **Tags.** `MeilleurTagInfo(tag)` and `TagCandidates(tag)` read the header of a decompressed tag into a
+  `TagInfo`, an opaque value read through its methods: `BlockAbs` and `BlockAbsSection` (position and size of a
+  data-block), `SubBlockTarget` and `SousBlocsParOffset` (nested tag-blocks), `RootBlockIndex`, `RootBlockRefs`,
+  `Octets` (the bytes), and the counts and table positions of the header (`NbBlocs`, `NbStructs`, `NbDeps`,
+  `NbRefsDonnees`, `PosTableBlocs`, `PosTableStructs`, `TailleEntete`). `LiensBlocs` lists every tag-block
+  reference of the struct table (`LienBloc`). The numbers of the format (record sizes, field offsets) are not
+  exported: they are findings about the game, to state where you read them.
+- **Models.** `RuntimeGeoAsset` (a `rtgo` or `mode` tag ready to decode) gains `Lods` and `ChooseLOD` (the levels
+  of detail, `LodEntry`), `LitTriangles`, `LitParts` (the triangles per material, `PartMaillage`), `LitUV` and
+  `LitUVs` (the three texture coordinate sets), `MeshAvecNormales` (the game's vertex normals),
+  `DescripteurTampon` (the vertex buffer of a LOD at a given slot), `Tag`, `Geo`, `VertexDescs`, `IndexDescs` and
+  `Remplace` (for a tag whose buffers live elsewhere). `Mesh` carries `Parts`, `UV` and, on request, `Normales`.
+  `ModeGeoFromTagInfo`, `PremiereBoite`, `NouvelAsset` and `OuvreAsset` build assets; `ErrSansSections` names
+  a render model with no geometry of its own.
+- **Textures.** `LitBitmap(idx, id, side)` decodes a `bitm` tag at the largest mip level that fits `side`,
+  `LitBitmapImages` the images of a multi-image bitmap side by side, `LitCoucheBitmap` one layer of a texture
+  array, `LitEnteteBitmap` and `ProfondeurBitmap` the header. The pixels go through the `bitmapdecode` package:
+  the format table of the engine (BCn, BC6H, the 16-bit and float formats), the 256-byte row pitch of the
+  levels stored in a resource, and the tone mapping of the HDR formats to 8 bits. It depends on
+  [`github.com/woozymasta/bcn`](https://github.com/woozymasta/bcn) (MIT, pure Go).
+- **Scenario and Forge.** `ParcourtInstances` visits the visible instances of a structure with their decoded mesh and material list, `OuvreBSP` opens the index and the structures of a module, `RuntimeGeoAsset.HorsPasseVisible` says whether
+  the game draws a mesh on screen, `ModuleIndex.Entree` gives the module and entry of a GlobalID,
+  `RefsTypeesDuGroupe` reads the references of a Forge object definition as references (below), `ModeleParType`,
+  `ModeleDuHlmt` and `ModeleParHlmtRecursif` resolve the model of an object, and `JumeauAny`,
+  `CheminGeometrieForge` and `CheminDefinitionsForge` locate modules. `BSPInstances.Materiaux`,
+  `BSPInstances.GlobalID` and `Noeud.InvAxes` and `InvPos` are new fields.
+
+### Output changes in v1.5.0
+
+Two fixes change what the renderer produces; nothing else does.
+
+- **The meshes of a `rtgo` are dequantized between the box of the tag.** v1.0 to v1.4 stretched each mesh
+  between its own bounds (`Per Mesh Data`), which are the tight box of the mesh, not the range its 16-bit
+  positions were quantized over: the game quantizes every mesh of a `rtgo` between the first `BoundingBoxBlock` of
+  the tag. A mesh smaller than that box was enlarged and shifted towards a corner of its box. Measured on seven
+  native maps (6 603 meshes), decoded between the box of the tag 97.6 % of the meshes fall back on their own
+  bounds within 1 % of the diagonal, against 51.3 % for the old reading; and the world extent of the decoded
+  vertices matches the box each instance declares in the structure, which neither reading uses to decode
+  (instances off by more than a quarter of the diagonal: 4.6 % before, 0.0 % after, on one map's own
+  module). The **Rendu** and **Relief** backgrounds of every native map change (about a tenth of the pixels on
+  the two maps compared; Ridgeline draws 5 102 instances and sets 859 aside as scenery before, 4 861 and 1 100 after); the Forge maps whose
+  objects have a `rtgo` model change less. The frame, the calibration and the clip frame did not move on those
+  two maps. The **Plan** background and the wall plan are drawn from the navigation mesh alone and do not read these meshes.
+  `RuntimeGeoAsset.Bounds` stays and now returns the box of the tag for a `rtgo` too (what is dequantized
+  against); `BornesRendu` returns the tight bounds of the mesh. `RuntimeGeo.BoundsAbs` is set for a `rtgo` (it
+  was -1), and a `rtgo` with no box is unreadable (none among the 5 521 opened on the seven maps measured).
+- **The references of a Forge object definition are read as references.** A definition (`food`) took any 4-byte
+  word equal to the GlobalID of a known tag for a reference. The value 121 of the property records of four
+  generator types (weapon, grenade and equipment pads) is the GlobalID of a 114-triangle box of the globals, so
+  each of those pads drew that box. A reference now also needs the fourCC of its group 12 bytes after the
+  GlobalID. On the 4 235 definitions of the Forge module, 4 116 resolve the same model, 115 none, and four types
+  lose the box. At most about a hundred small boxes disappear per Forge map (82 maps out of 94 are touched);
+  `ObjetsDessines` goes down and `ObjetsSansModele` up by as much.
+
+The JSON of `BSPInstances` gains `global_id` (and `materials` when an instance has some). With
+files-reader v1.3.0 the entries of the `_hd1` companion of a module are read instead of failing (see its notes):
+the fingerprints of `academy_weapon_drills` and `fo05_desert` in `TestEmpreinteLecteurDeModules` change for that
+reason, and no map background does.
+
+The scale of the Forge objects (the `.mvar` carries one per axis, `Object.Scale` in files-reader v1.3.0) is *not*
+applied: `InstanceForge` still places objects at scale 1. Measured on six Forge maps against their navigation mesh
+it improves three, worsens two and leaves one, because the game does not apply it alone (it picks the
+representation, recentres the model on its origin and treats telescopic objects apart).
 
 ## Requirements
 

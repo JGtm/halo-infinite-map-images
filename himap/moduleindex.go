@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/JGtm/halo-infinite-files-reader/himodule"
 )
@@ -93,6 +94,29 @@ func GeometrySearchPath(deployRoot, moduleCarte string) ([]string, error) {
 	return chemins, nil
 }
 
+// JumeauAny rend le module `any` jumeau d'un module `pc` du deploiement, s'il existe : il porte les
+// definitions et les tags d'objets (`scen`, `mach`, `bloc`, `hlmt`) que le module `pc`, lui, ne
+// porte pas.
+func JumeauAny(deployRoot, modulePC string) (string, bool) {
+	rel, err := filepath.Rel(filepath.Join(deployRoot, "pc"), modulePC)
+	if err != nil || strings.HasPrefix(rel, "..") {
+		return "", false
+	}
+	jumeau := filepath.Join(deployRoot, "any", rel)
+	return jumeau, existeFichier(jumeau)
+}
+
+// CheminGeometrieForge rend le module `pc` des objets Forge : leurs `rtgo` et leurs bitmaps.
+func CheminGeometrieForge(deployRoot string) string {
+	return filepath.Join(deployRoot, "pc", "globals", "forge", "forge_objects-rtx-new.module")
+}
+
+// CheminDefinitionsForge rend le module `any` des objets Forge : leurs definitions `food`, dont
+// le GlobalID est le type_id d'un objet du `.mvar`.
+func CheminDefinitionsForge(deployRoot string) string {
+	return filepath.Join(deployRoot, "any", "globals", "forge", "forge_objects-rtx-new.module")
+}
+
 // Lookup dit si un GlobalID est connu, et de quel module il vient.
 func (idx *ModuleIndex) Lookup(id uint32) (groupe, module string, ok bool) {
 	e, ok := idx.parID[id]
@@ -130,6 +154,16 @@ func (idx *ModuleIndex) ExtractWithResources(id uint32) (tag, blob []byte, err e
 		return nil, nil, err
 	}
 	return tag, blob, nil
+}
+
+// Entree rend le module et l'entree d'un GlobalID, pour les lecteurs qui choisissent eux-memes
+// parmi les ressources (les niveaux de mip d'un bitmap).
+func (idx *ModuleIndex) Entree(id uint32) (*himodule.Module, himodule.File, bool) {
+	e, ok := idx.parID[id]
+	if !ok {
+		return nil, himodule.File{}, false
+	}
+	return idx.modules[e.module], e.fichier, true
 }
 
 // Taille rend le nombre d'entrees indexees (diagnostic).

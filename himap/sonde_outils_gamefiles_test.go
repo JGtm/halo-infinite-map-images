@@ -5,8 +5,8 @@ package himap
 // Outils communs des sondes d'investigation (food, scnr, stse) et des temoins gamefiles.
 //
 // Ils vivaient dans la sonde sddt/pfnd du 2026-08-10 ; la lecture sddt promue en production
-// (`sddt.go`) a emporte la navigation de struct-table (meilleurTagInfo, liensBlocs,
-// liensVers, compteChamp) — ne restent ici que les utilitaires strictement de test.
+// (`sddt.go`) a emporte la navigation de struct-table (MeilleurTagInfo, LiensBlocs,
+// liensVers, CompteChamp) — ne restent ici que les utilitaires strictement de test.
 
 import (
 	"fmt"

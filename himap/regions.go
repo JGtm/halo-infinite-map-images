@@ -37,8 +37,8 @@ type Region struct {
 
 // ModeRegions marche les regions d'un tag `mode` deja decompresse.
 func ModeRegions(tag []byte) ([]Region, error) {
-	for _, ti := range tagCandidates(tag) {
-		offs, targets, err := ti.rootBlockRefs()
+	for _, ti := range TagCandidates(tag) {
+		offs, targets, err := ti.RootBlockRefs()
 		if err != nil {
 			continue
 		}
@@ -52,7 +52,7 @@ func ModeRegions(tag []byte) ([]Region, error) {
 		if regionsTarget < 0 {
 			continue
 		}
-		rAbs, rSize := ti.blockAbs(regionsTarget)
+		rAbs, rSize := ti.BlockAbs(regionsTarget)
 		if rAbs < 0 || rSize <= 0 || rSize%regionStride != 0 || rAbs+rSize > len(ti.tag) {
 			continue
 		}
@@ -61,14 +61,14 @@ func ModeRegions(tag []byte) ([]Region, error) {
 	return nil, fmt.Errorf("himap: bloc regions du mode introuvable")
 }
 
-func (ti tagInfo) parseRegions(regionsTarget, rAbs, n int) []Region {
+func (ti TagInfo) parseRegions(regionsTarget, rAbs, n int) []Region {
 	out := make([]Region, 0, n)
 	for r := 0; r < n; r++ {
 		rec := rAbs + r*regionStride
 		reg := Region{Name: uint32(u32(ti.tag, rec))}
 		permCount := u32(ti.tag, rec+regionPermsFieldOffset+tagBlockCountOffset)
-		if pt := ti.subBlockTarget(regionsTarget, r*regionStride+regionPermsFieldOffset); pt >= 0 {
-			pAbs, pSize := ti.blockAbs(pt)
+		if pt := ti.SubBlockTarget(regionsTarget, r*regionStride+regionPermsFieldOffset); pt >= 0 {
+			pAbs, pSize := ti.BlockAbs(pt)
 			reg.Permutations = ti.parsePermutations(pAbs, pSize, permCount)
 		}
 		out = append(out, reg)
@@ -76,9 +76,9 @@ func (ti tagInfo) parseRegions(regionsTarget, rAbs, n int) []Region {
 	return out
 }
 
-// subBlockTarget resout un TagBlock imbrique : le data-block designe par le champ (fieldOffset)
+// SubBlockTarget resout un TagBlock imbrique : le data-block designe par le champ (fieldOffset)
 // d'un enregistrement du bloc parent (fieldBlock). Meme lecture de struct-table que `lods()`.
-func (ti tagInfo) subBlockTarget(fieldBlock, fieldOffset int) int {
+func (ti TagInfo) SubBlockTarget(fieldBlock, fieldOffset int) int {
 	for i := 0; i < ti.structs; i++ {
 		b := ti.structTab + i*structEntrySize
 		if u16(ti.tag, b+0x10) != 1 || i32(ti.tag, b+0x18) != fieldBlock {
@@ -91,10 +91,24 @@ func (ti tagInfo) subBlockTarget(fieldBlock, fieldOffset int) int {
 	return -1
 }
 
+// SousBlocsParOffset rend, en UNE lecture de la struct-table, tous les TagBlock imbriques d'un
+// bloc parent, indexes par offset de champ. SubBlockTarget relit la table a chaque appel :
+// c'est quadratique sur un bloc de milliers d'enregistrements (les instances d'un sbsp).
+func (ti TagInfo) SousBlocsParOffset(fieldBlock int) map[int]int {
+	out := map[int]int{}
+	for i := 0; i < ti.structs; i++ {
+		b := ti.structTab + i*structEntrySize
+		if u16(ti.tag, b+0x10) == 1 && i32(ti.tag, b+0x18) == fieldBlock {
+			out[u32(ti.tag, b+0x1C)] = i32(ti.tag, b+0x14)
+		}
+	}
+	return out
+}
+
 // parsePermutations lit les enregistrements de permutation. Le stride se deduit de la taille du
 // bloc et du compteur ; SectionIndex/SectionCount sont lus aux offsets +4/+6, VALIDES par le
 // walker (plages coherentes couvrant les 90 sections du mode Warthog, SectionIndex -1 = herite).
-func (ti tagInfo) parsePermutations(abs, size, count int) []Permutation {
+func (ti TagInfo) parsePermutations(abs, size, count int) []Permutation {
 	if abs < 0 || count <= 0 || size <= 0 || abs+size > len(ti.tag) || size%count != 0 {
 		return nil
 	}

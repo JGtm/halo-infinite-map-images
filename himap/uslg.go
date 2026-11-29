@@ -131,16 +131,16 @@ func VocabulaireLieux(racineDeploy string) ([]uint32, error) {
 	if err != nil {
 		return nil, fmt.Errorf("himap: extraire locs : %w", err)
 	}
-	ti, err := meilleurTagInfo(tag)
+	ti, err := MeilleurTagInfo(tag)
 	if err != nil {
 		return nil, fmt.Errorf("himap: struct-table de locs : %w", err)
 	}
-	liens := liensBlocs(ti)
+	liens := LiensBlocs(ti)
 	if len(liens) != 1 {
 		return nil, fmt.Errorf("himap: locs porte %d TagBlock, 1 attendu", len(liens))
 	}
-	n := compteChamp(ti, liens[0])
-	abs, taille := ti.blockAbs(liens[0].target)
+	n := CompteChamp(ti, liens[0])
+	abs, taille := ti.BlockAbs(liens[0].Target)
 	if n <= 0 || abs != locsOffVocabulaire || taille != n*locsStride {
 		return nil, fmt.Errorf("himap: bloc de locs inattendu (n=%d abs=0x%X taille=%d)", n, abs, taille)
 	}
@@ -241,16 +241,16 @@ func lexiqueDUnTag(m *himodule.Module, f himodule.File) (map[uint32]map[string]s
 
 // ordreDesLangues lit, dans le tag `uslg`, l'index de langue de chacun de ses sous-fichiers.
 func ordreDesLangues(tag []byte) ([]int, error) {
-	ti, err := meilleurTagInfo(tag)
+	ti, err := MeilleurTagInfo(tag)
 	if err != nil {
 		return nil, fmt.Errorf("struct-table : %w", err)
 	}
-	liens := liensBlocs(ti)
+	liens := LiensBlocs(ti)
 	if len(liens) == 0 {
 		return nil, fmt.Errorf("aucun TagBlock (bloc des langues attendu)")
 	}
-	n := compteChamp(ti, liens[0])
-	abs, taille := ti.blockAbs(liens[0].target)
+	n := CompteChamp(ti, liens[0])
+	abs, taille := ti.BlockAbs(liens[0].Target)
 	if n <= 0 || taille < n*4 {
 		return nil, fmt.Errorf("bloc des langues inattendu (n=%d taille=%d)", n, taille)
 	}

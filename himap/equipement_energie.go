@@ -95,7 +95,7 @@ func LireLesEnergiesDEquipement(root string) ([]EnergieDEquipement, error) {
 			if err != nil {
 				return nil, fmt.Errorf("sofa 0x%08x (%s) : %w", f.GlobalID, rel, err)
 			}
-			sofas[f.GlobalID] = dependancesDuGroupe(raw, "eqip")
+			sofas[f.GlobalID] = DependancesDuGroupe(raw, "eqip")
 			sofaModule[f.GlobalID] = rel
 		}
 	}
@@ -138,21 +138,21 @@ func paireDeLaFiche(sofa uint32, deps []uint32, eqips map[uint32]tagDEquipement)
 
 // lireUnEqip lit l energie initiale et la capacite d un `eqip`.
 func lireUnEqip(raw []byte) (tagDEquipement, bool) {
-	ti, err := meilleurTagInfo(raw)
+	ti, err := MeilleurTagInfo(raw)
 	if err != nil {
 		return tagDEquipement{}, false
 	}
-	ri, err := ti.rootBlockIndex()
+	ri, err := ti.RootBlockIndex()
 	if err != nil {
 		return tagDEquipement{}, false
 	}
-	abs, size := ti.blockAbs(ri)
+	abs, size := ti.BlockAbs(ri)
 	if size < EqipOffsetEnergieInitiale+4 || abs+size > len(raw) {
 		return tagDEquipement{}, false
 	}
 	t := tagDEquipement{energie: f32Brut(raw, abs+EqipOffsetEnergieInitiale)}
-	if c := ti.subBlockTarget(ri, EqipOffsetCapacites); c >= 0 {
-		cabs, csize := ti.blockAbs(c)
+	if c := ti.SubBlockTarget(ri, EqipOffsetCapacites); c >= 0 {
+		cabs, csize := ti.BlockAbs(c)
 		if csize >= capaciteTaille && cabs+csize <= len(raw) {
 			t.seuil = f32Brut(raw, cabs+CapaciteOffsetSeuil)
 			t.variation = f32Brut(raw, cabs+CapaciteOffsetVariation)
@@ -162,9 +162,9 @@ func lireUnEqip(raw []byte) (tagDEquipement, bool) {
 	return t, true
 }
 
-// dependancesDuGroupe rend les GlobalID des dependances d un tag dont le groupe est `grp`.
-func dependancesDuGroupe(raw []byte, grp string) []uint32 {
-	ti, err := meilleurTagInfo(raw)
+// DependancesDuGroupe rend les GlobalID des dependances d un tag dont le groupe est `grp`.
+func DependancesDuGroupe(raw []byte, grp string) []uint32 {
+	ti, err := MeilleurTagInfo(raw)
 	if err != nil {
 		return nil
 	}

@@ -382,19 +382,13 @@ func PeupleDepuisModule(ctx context.Context, r *Rendu, b *BilanCuisson, opts Opt
 	if err != nil {
 		return fmt.Errorf("chemins de geometrie : %w", err)
 	}
-	idx, err := NewModuleIndex(chemins...)
+	idx, bsp, _, err := OuvreBSP(b, opts, chemins)
 	if err != nil {
-		return fmt.Errorf("index des modules : %w", err)
+		return err
 	}
 	// L'index vit le temps de CETTE carte : sans cette fermeture, un balayage garde autant de
 	// jeux de projections qu'il a cuit de cartes (cf. ModuleIndex.Close).
 	defer func() { _ = idx.Close() }()
-	bsps, err := ReadModuleInstances(opts.CheminModule)
-	if err != nil {
-		return fmt.Errorf("instances du module : %w", err)
-	}
-	bsp := ChoisitBSP(bsps, opts.Ancres)
-	b.BSPs, b.BSPInstances = len(bsps), len(bsp.Instances)
 	b.Dessinees, b.EcarteesDecor = PeupleRendu(ctx, r, idx, bsp)
 	if b.Dessinees == 0 {
 		return fmt.Errorf("aucune instance dessinee sur %d du bsp retenu", len(bsp.Instances))
@@ -402,17 +396,58 @@ func PeupleDepuisModule(ctx context.Context, r *Rendu, b *BilanCuisson, opts Opt
 	return nil
 }
 
+// OuvreBSP ouvre l'index des modules `chemins` (GeometrySearchPath pour le rendu vu du dessus) et
+// lit les structures du module de la carte : il rend le bsp choisi par les ancres (ChoisitBSP) et
+// la liste de TOUTES les structures du module. Les compteurs BSPs et BSPInstances de `b` sont
+// inscrits. L'appelant ferme l'index. Le rendu vu du dessus ne dessine que son bsp retenu, un
+// fond de page ; un consommateur qui veut le sol entier d'une carte a besoin de la liste : le sol
+// peut etre repandu sur plusieurs structures dont aucune boite ne porte la carte entiere (mesure
+// du 2026-11-12, Live Fire).
+func OuvreBSP(b *BilanCuisson, opts OptionsCuisson, chemins []string) (*ModuleIndex, BSPInstances, []BSPInstances, error) {
+	idx, err := NewModuleIndex(chemins...)
+	if err != nil {
+		return nil, BSPInstances{}, nil, fmt.Errorf("index des modules : %w", err)
+	}
+	bsps, err := ReadModuleInstances(opts.CheminModule)
+	if err != nil {
+		_ = idx.Close()
+		return nil, BSPInstances{}, nil, fmt.Errorf("instances du module : %w", err)
+	}
+	bsp := ChoisitBSP(bsps, opts.Ancres)
+	b.BSPs, b.BSPInstances = len(bsps), len(bsp.Instances)
+	return idx, bsp, bsps, nil
+}
+
 // PeupleRendu projette les instances d'un bsp dans un rendu deja cadre.
 //
 // C'est LE coeur de la chaine, et il est partage avec le banc de non-regression
 // (`TestBancCliffhanger`) : deux boucles jumelles auraient diverge, et le banc aurait alors
-// cesse de garder la production.
+// cesse de garder la production. Le parcours lui-meme vit dans `ParcourtInstances`, que la
+// collecte du maillage monde partage.
 //
 // Rend le nombre d'instances dessinees et le nombre ecartees comme decor.
 func PeupleRendu(ctx context.Context, r *Rendu, idx *ModuleIndex, bsp BSPInstances) (int, int) {
-	assets := map[uint32]*RuntimeGeoAsset{}
 	dessinees, decor := 0, 0
-	for _, in := range bsp.Instances {
+	ParcourtInstances(ctx, idx, bsp, func(m *Mesh, in Instance, _ []uint32, estDecor, _ bool) {
+		if estDecor {
+			decor++
+			return
+		}
+		dessinees++
+		r.AddMeshBorne(m, in, MargeBornageInstance)
+	})
+	return dessinees, decor
+}
+
+// ParcourtInstances visite chaque instance VISIBLE d'un bsp avec son maillage decode (repere
+// local). Sont sautes : les instances supprimees en edition, les projecteurs d'ombre, celles
+// dont le tag n'est pas un `rtgo` lisible. `estDecor` signale le decor grossier
+// (`EstDecorGrossier`) : le rendu vu du dessus l'ecarte, un consommateur 3D peut le garder. `materiaux` est
+// la liste de materiaux de l'instance (BSPInstances.Materiaux), nil quand elle n'en porte pas.
+func ParcourtInstances(ctx context.Context, idx *ModuleIndex, bsp BSPInstances,
+	visite func(m *Mesh, in Instance, materiaux []uint32, estDecor, horsPasseVisible bool)) {
+	assets := map[uint32]*RuntimeGeoAsset{}
+	for i, in := range bsp.Instances {
 		// Reclaimer ECARTE les projecteurs d'ombre (`MeshIsCustomShadowCaster`) : leur
 		// maillage est un volume de projection, pas de la geometrie visible.
 		if in.QuickDeleted() || in.ProjecteurOmbre() {
@@ -424,7 +459,7 @@ func PeupleRendu(ctx context.Context, r *Rendu, idx *ModuleIndex, bsp BSPInstanc
 		}
 		a, deja := assets[id]
 		if !deja {
-			a = ouvreAsset(ctx, idx, id, GroupeRtgo)
+			a = OuvreAsset(ctx, idx, id, GroupeRtgo)
 			assets[id] = a
 		}
 		if a == nil {
@@ -434,20 +469,30 @@ func PeupleRendu(ctx context.Context, r *Rendu, idx *ModuleIndex, bsp BSPInstanc
 		if m == nil {
 			continue
 		}
-		if EstDecorGrossier(m, in, AireMaxTriangleJouable) {
-			decor++
-			continue
+		var mats []uint32
+		if i < len(bsp.Materiaux) {
+			mats = bsp.Materiaux[i]
 		}
-		dessinees++
-		r.AddMeshBorne(m, in, MargeBornageInstance)
+		visite(m, in, mats, EstDecorGrossier(m, in, AireMaxTriangleJouable), a.HorsPasseVisible(in.MeshIndex))
 	}
-	return dessinees, decor
 }
 
-// ouvreAsset extrait et decode un tag de geometrie (`rtgo`, ou `mode` — lot B Forge). Un tag
+// HorsPasseVisible dit que le jeu ne dessine pas ce maillage a l'ecran : section de projection
+// d'ombre, LOD retenu porteur de mandataires d'ombre, ou aucun LOD du niveau 0 (les trois
+// criteres de Reclaimer, cf. filtres_reclaimer.go). Le rendu vu du dessus ne s'en sert pas
+// (son banc de non-regression est cale sans) ; la vue 3D, elle, voit a hauteur d'oeil.
+func (a *RuntimeGeoAsset) HorsPasseVisible(meshIndex int) bool {
+	f, ok := a.FiltreDuMaillage(meshIndex)
+	if !ok {
+		return false
+	}
+	return f.ProjecteurOmbre() || f.ProxiesOmbre() || !a.PorteLeLOD(meshIndex, 0)
+}
+
+// OuvreAsset extrait et decode un tag de geometrie (`rtgo`, ou `mode` — lot B Forge). Un tag
 // illisible est LOGGE puis saute — une carte ne doit pas mourir sur un maillage, mais une
 // extraction muette masquerait un trou.
-func ouvreAsset(ctx context.Context, idx *ModuleIndex, id uint32, groupe string) *RuntimeGeoAsset {
+func OuvreAsset(ctx context.Context, idx *ModuleIndex, id uint32, groupe string) *RuntimeGeoAsset {
 	tag, blob, err := idx.ExtractWithResources(id)
 	if err != nil {
 		slog.DebugContext(ctx, "tag de geometrie illisible", "groupe", groupe, "id", fmt.Sprintf("%08x", id), "err", err)

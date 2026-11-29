@@ -21,3 +21,18 @@ Go. No file of Reclaimer is included; the code cites Reclaimer where it takes a 
 
 `himap/coupe.png`, shipped in v0.1.0, was the output of a test of the host repository, with no use in the
 module. It is not in v0.1.1.
+
+## Contributions
+
+The tag, model, texture and bitmap readers of v1.5.0 (`TagInfo` and its readers, the texture coordinates and
+normals of a mesh, `LitBitmap` and the `bitmapdecode` package, the typed references of a Forge object
+definition, the bounds of a `rtgo`) were written by llampwall in installation-08, a project under a licence
+compatible with the licence of this module, from which they were taken and adapted here. The layouts they read
+were measured on the files of the game; where they follow a published description, the code says which.
+
+## Dependencies
+
+- `github.com/JGtm/halo-infinite-files-reader` (GPL-3.0 through `ooz`, see its `NOTICE.md`).
+- `github.com/woozymasta/bcn` v0.7.0, MIT licence, pure Go: the BCn block decoders and the float conversions
+  behind `bitmapdecode`. Its licence is compatible with the licence of this module.
+- `golang.org/x/sys` (BSD-3-Clause).

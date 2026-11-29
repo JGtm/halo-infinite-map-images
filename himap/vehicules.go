@@ -2,7 +2,7 @@
 //
 // C'est le SEUL maillon neuf de la voie « sprite vue de dessus ». Il ne lit AUCUN offset propre
 // au tag `vehi` : un vehicule reference son modele `hlmt` par un GlobalID inline, exactement
-// comme un `bloc`/`scen`/`mach` Forge, et `modeleDuHlmt` (cuisson_forge.go) sait deja suivre
+// comme un `bloc`/`scen`/`mach` Forge, et `ModeleDuHlmt` (cuisson_forge.go) sait deja suivre
 // ce saut jusqu'au render_model. Le `vehi` joue donc le role du tag d'objet, sans code
 // specifique — le balayage d'octets contre l'index est title-agnostic et robuste au layout.
 package himap
@@ -33,17 +33,17 @@ func RefModeleVehicule(ctx context.Context, idx *ModuleIndex, tagVehi []byte) (i
 	// LA CHAINE hlmt D'ABORD, ref directe seulement en repli. Un `vehi` inline SOUVENT un `mode`
 	// de repli d'ETAT (le modele « partial_emp », 0x000027d0, partage par une dizaine de vehis) :
 	// le preferer ecraserait le vrai chassis. Le modele reel est TOUJOURS au bout du champ
-	// `model` -> `hlmt` -> `mode`. On epuise donc la chaine hlmt (modeleParHlmtRecursif prend le
+	// `model` -> `hlmt` -> `mode`. On epuise donc la chaine hlmt (ModeleParHlmtRecursif prend le
 	// premier hlmt = le champ model), et on ne retombe sur une ref `rtgo`/`mode` directe (comme le
 	// `food` Forge) que si aucun hlmt ne porte de geometrie.
 	vus := map[uint32]bool{}
-	if id, g, ok := modeleParHlmtRecursif(ctx, idx, tagVehi, vus, 0); ok {
+	if id, g, ok := ModeleParHlmtRecursif(ctx, idx, tagVehi, vus, 0); ok {
 		return id, g, true
 	}
-	if refs := refsVehicule(tagVehi, idx, GroupeRtgo); len(refs) > 0 {
+	if refs := RefsVehicule(tagVehi, idx, GroupeRtgo); len(refs) > 0 {
 		return refs[0], GroupeRtgo, true
 	}
-	if refs := refsVehicule(tagVehi, idx, GroupeMode); len(refs) > 0 {
+	if refs := RefsVehicule(tagVehi, idx, GroupeMode); len(refs) > 0 {
 		return refs[0], GroupeMode, true
 	}
 	return 0, "", false
@@ -73,9 +73,9 @@ var parasitesVehicule = map[uint32]bool{
 	0x000027d0: true, // mode d'etat partage « vehicle_partial_emp » (~10 vehis y pointent)
 }
 
-// refsVehicule rend les refs inline d'un groupe dont le GlobalID passe le plancher anti-bruit
+// RefsVehicule rend les refs inline d'un groupe dont le GlobalID passe le plancher anti-bruit
 // et n'est pas un parasite partage.
-func refsVehicule(tag []byte, idx *ModuleIndex, groupe string) []uint32 {
+func RefsVehicule(tag []byte, idx *ModuleIndex, groupe string) []uint32 {
 	return RefsInline(tag, func(h uint32) bool {
 		if h < minTagIDVehicule || parasitesVehicule[h] {
 			return false
@@ -85,14 +85,14 @@ func refsVehicule(tag []byte, idx *ModuleIndex, groupe string) []uint32 {
 	})
 }
 
-// modeleParHlmtRecursif descend les hlmt d'un tag : pour chaque hlmt (dans l'ordre), une ref
+// ModeleParHlmtRecursif descend les hlmt d'un tag : pour chaque hlmt (dans l'ordre), une ref
 // `rtgo`/`mode` directe gagne ; sinon on recurse dans ses hlmt enfants avant de passer au hlmt
 // suivant. L'ensemble `vus` coupe les cycles et les modeles partages deja explores.
-func modeleParHlmtRecursif(ctx context.Context, idx *ModuleIndex, tag []byte, vus map[uint32]bool, prof int) (uint32, string, bool) {
+func ModeleParHlmtRecursif(ctx context.Context, idx *ModuleIndex, tag []byte, vus map[uint32]bool, prof int) (uint32, string, bool) {
 	if prof > profondeurMaxHlmt {
 		return 0, "", false
 	}
-	for _, h := range refsVehicule(tag, idx, GroupeHlmt) {
+	for _, h := range RefsVehicule(tag, idx, GroupeHlmt) {
 		if vus[h] {
 			continue
 		}
@@ -102,13 +102,13 @@ func modeleParHlmtRecursif(ctx context.Context, idx *ModuleIndex, tag []byte, vu
 			slog.DebugContext(ctx, "tag hlmt illisible", "id", h, "err", err)
 			continue
 		}
-		if refs := refsVehicule(hlmt, idx, GroupeRtgo); len(refs) > 0 {
+		if refs := RefsVehicule(hlmt, idx, GroupeRtgo); len(refs) > 0 {
 			return refs[0], GroupeRtgo, true
 		}
-		if refs := refsVehicule(hlmt, idx, GroupeMode); len(refs) > 0 {
+		if refs := RefsVehicule(hlmt, idx, GroupeMode); len(refs) > 0 {
 			return refs[0], GroupeMode, true
 		}
-		if id, g, ok := modeleParHlmtRecursif(ctx, idx, hlmt, vus, prof+1); ok {
+		if id, g, ok := ModeleParHlmtRecursif(ctx, idx, hlmt, vus, prof+1); ok {
 			return id, g, ok
 		}
 	}

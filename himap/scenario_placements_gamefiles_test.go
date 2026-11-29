@@ -19,7 +19,7 @@ package himap
 //
 // # Ce que l'inventaire rend, et pourquoi c'est suffisant pour decider
 //
-// La navigation de struct-table (`meilleurTagInfo`, `liensBlocs`, `compteChamp`) donne, pour
+// La navigation de struct-table (`MeilleurTagInfo`, `LiensBlocs`, `CompteChamp`) donne, pour
 // chaque bloc enfant du root : son OFFSET DE CHAMP, son NOMBRE d'elements et sa TAILLE de
 // record. Un bloc de placements se reconnait a trois traits, sans rien supposer du format :
 //
@@ -90,36 +90,36 @@ func scInventaire(t *testing.T, chemin string) {
 		t.Logf("    extraction impossible : %v", err)
 		return
 	}
-	ti, err := meilleurTagInfo(tag)
+	ti, err := MeilleurTagInfo(tag)
 	if err != nil {
 		t.Logf("    en-tete illisible : %v", err)
 		return
 	}
-	root, err := ti.rootBlockIndex()
+	root, err := ti.RootBlockIndex()
 	if err != nil {
 		t.Logf("    root introuvable : %v", err)
 		return
 	}
-	_, rootSize := ti.blockAbs(root)
-	liens := liensBlocs(ti)
+	_, rootSize := ti.BlockAbs(root)
+	liens := LiensBlocs(ti)
 	type ligne struct {
 		off, n, taille, cible int
 	}
 	var ls []ligne
 	for _, l := range liens {
-		if l.owner != root {
+		if l.Owner != root {
 			continue
 		}
-		n := compteChamp(ti, l)
+		n := CompteChamp(ti, l)
 		if n <= 0 {
 			continue
 		}
-		_, tailleCible := ti.blockAbs(l.target)
+		_, tailleCible := ti.BlockAbs(l.Target)
 		stride := 0
 		if n > 0 {
 			stride = tailleCible / n
 		}
-		ls = append(ls, ligne{off: l.fieldOff, n: n, taille: stride, cible: l.target})
+		ls = append(ls, ligne{off: l.FieldOff, n: n, taille: stride, cible: l.Target})
 	}
 	sort.Slice(ls, func(i, j int) bool { return ls[i].off < ls[j].off })
 	t.Logf("    tag levl : %d octets, root de %d octets, %d bloc(s) enfant non vide", len(tag), rootSize, len(ls))
@@ -158,17 +158,17 @@ func TestScenarioBlocDump(t *testing.T) {
 	if err != nil {
 		t.Fatalf("extraction : %v", err)
 	}
-	ti, err := meilleurTagInfo(tag)
+	ti, err := MeilleurTagInfo(tag)
 	if err != nil {
 		t.Fatalf("en-tete : %v", err)
 	}
-	root, _ := ti.rootBlockIndex()
-	for _, l := range liensBlocs(ti) {
-		if l.owner != root || l.fieldOff != off {
+	root, _ := ti.RootBlockIndex()
+	for _, l := range LiensBlocs(ti) {
+		if l.Owner != root || l.FieldOff != off {
 			continue
 		}
-		n := compteChamp(ti, l)
-		abs, taille := ti.blockAbs(l.target)
+		n := CompteChamp(ti, l)
+		abs, taille := ti.BlockAbs(l.Target)
 		stride := 0
 		if n > 0 {
 			stride = taille / n
@@ -239,23 +239,23 @@ func scPositions(t *testing.T, chemin string) {
 	if err != nil {
 		return
 	}
-	ti, err := meilleurTagInfo(tag)
+	ti, err := MeilleurTagInfo(tag)
 	if err != nil {
 		return
 	}
-	root, err := ti.rootBlockIndex()
+	root, err := ti.RootBlockIndex()
 	if err != nil {
 		return
 	}
-	for _, l := range liensBlocs(ti) {
-		if l.owner != root {
+	for _, l := range LiensBlocs(ti) {
+		if l.Owner != root {
 			continue
 		}
-		n := compteChamp(ti, l)
+		n := CompteChamp(ti, l)
 		if n < 3 {
 			continue
 		}
-		abs, taille := ti.blockAbs(l.target)
+		abs, taille := ti.BlockAbs(l.Target)
 		stride := taille / n
 		if stride < 12 {
 			continue
@@ -305,7 +305,7 @@ func scPositions(t *testing.T, chemin string) {
 			}
 			t.Logf("      champ 0x%04x off +0x%02x : %d/%d record(s) dans l'emprise, "+
 				"etendue [%.0f..%.0f  %.0f..%.0f  %.0f..%.0f] couverture %.0f %%",
-				l.fieldOff, off, dedans, n, minv[0], maxv[0], minv[1], maxv[1],
+				l.FieldOff, off, dedans, n, minv[0], maxv[0], minv[1], maxv[1],
 				minv[2], maxv[2], 100*couv/3)
 		}
 	}
@@ -361,11 +361,11 @@ func scRefs(t *testing.T, chemin string) {
 	if err != nil {
 		return
 	}
-	ti, err := meilleurTagInfo(tag)
+	ti, err := MeilleurTagInfo(tag)
 	if err != nil {
 		return
 	}
-	root, err := ti.rootBlockIndex()
+	root, err := ti.RootBlockIndex()
 	if err != nil {
 		return
 	}
@@ -376,15 +376,15 @@ func scRefs(t *testing.T, chemin string) {
 		par    map[string]int
 	}
 	var out []res
-	for _, l := range liensBlocs(ti) {
-		if l.owner != root {
+	for _, l := range LiensBlocs(ti) {
+		if l.Owner != root {
 			continue
 		}
-		n := compteChamp(ti, l)
+		n := CompteChamp(ti, l)
 		if n < 1 {
 			continue
 		}
-		abs, taille := ti.blockAbs(l.target)
+		abs, taille := ti.BlockAbs(l.Target)
 		stride := taille / n
 		if stride < 8 {
 			continue
@@ -402,7 +402,7 @@ func scRefs(t *testing.T, chemin string) {
 		if len(par) == 0 {
 			continue
 		}
-		out = append(out, res{off: l.fieldOff, n: n, stride: stride, par: par})
+		out = append(out, res{off: l.FieldOff, n: n, stride: stride, par: par})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].off < out[j].off })
 	for _, r := range out {

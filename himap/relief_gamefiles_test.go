@@ -39,11 +39,12 @@ var calageRechargePublie = CalageFond{
 
 // Recharge : image et zone de la taille du cadre publie (1605 x 1771), cadre publie pose sur un
 // decalage ENTIER de la grille cuite (la cuisson de ce test n'est pas rognee a la matiere : le cadre
-// publie en est une fenetre), part du relief tiree du maillage proche de 13,8 % (conception §4.2,
+// publie en est une fenetre), part du relief tiree du maillage proche de 12,8 % (conception §4.2,
 // definition b ; la definition a donne 4,3 %). Cette cuisson omet les zones nommees (callouts) et
 // leur aplat de sol suppose, que la brique ne porte pas : le dessus du rendu en differe un peu. Ecart
-// mesure le 2026-11-18 : 13,6 % ; la tolerance d'un point en couvre le bruit sans laisser passer la
-// definition a.
+// mesure : 13,6 % le 2026-11-18, 12,8 % depuis la v1.5.0 (un rtgo se dequantifie entre la boite du
+// tag, ce qui change le dessus du rendu, cf. geometry.go) ; la tolerance d'un point en couvre le
+// bruit sans laisser passer la definition a.
 func TestReliefRecharge(t *testing.T) {
 	racine := racineDuJeu(t)
 	ctx := context.Background()
@@ -87,7 +88,7 @@ func TestReliefRecharge(t *testing.T) {
 	if len(rel.Zone) != cal.Largeur*cal.Hauteur {
 		t.Errorf("zone de %d pixels, attendu %d", len(rel.Zone), cal.Largeur*cal.Hauteur)
 	}
-	const partMesuree, tolerance = 0.138, 0.01
+	const partMesuree, tolerance = 0.128, 0.01
 	if math.Abs(b.PartMaillage-partMesuree) > tolerance {
 		t.Errorf("part tiree du maillage = %.4f, attendu %.3f a %.2f pres", b.PartMaillage, partMesuree, tolerance)
 	}
