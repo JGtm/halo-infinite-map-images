@@ -105,12 +105,12 @@ func rvehBlocsDuLevl(t *testing.T, m *himodule.Module, nom string, tous map[uint
 		if err != nil {
 			continue
 		}
-		ti, err := meilleurTagInfo(tag)
+		ti, err := MeilleurTagInfo(tag)
 		if err != nil {
 			continue
 		}
 		for b := 0; b < ti.dataBlocks; b++ {
-			abs, size := ti.blockAbs(b)
+			abs, size := ti.BlockAbs(b)
 			if abs < 0 || size <= 0 || abs+size > len(ti.tag) {
 				continue
 			}

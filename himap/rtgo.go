@@ -12,6 +12,7 @@ package himap
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 )
 
@@ -91,13 +92,20 @@ type RuntimeGeo struct {
 	ResourceGroupsTarget int
 }
 
+// ErrSansSections signale un `mode` dont le champ Sections (racine +192) ne designe aucun data-block :
+// un modele de rendu sans geometrie propre (ni Mesh Resource Groups, racine +324, compteur 0).
+// Mesure le 2026-11-21 : 11 des 6 076 tags `mode` de l'installation. Ce que le jeu dessine pour
+// l'un d'eux est ce que sa variante de modele y attache, quand elle y attache quelque chose
+// (objets_attaches.go).
+var ErrSansSections = errors.New("himap: mode sans sections")
+
 // ErrPerMeshStride signale que le bloc designe n'est pas un tableau d'enregistrements de
 // 144 octets : l'offset de champ ne designe pas `Per Mesh Data` dans ce tag.
 var ErrPerMeshStride = fmt.Errorf("himap: bloc Per Mesh Data de taille non multiple de %d", perMeshStride)
 
 // ReadRuntimeGeoTag decode ce qu'on sait lire d'un tag `rtgo` deja decompresse.
 func ReadRuntimeGeoTag(tag []byte) (RuntimeGeo, error) {
-	cands := tagCandidates(tag)
+	cands := TagCandidates(tag)
 	if len(cands) == 0 {
 		return RuntimeGeo{}, fmt.Errorf("himap: en-tête de tag rtgo non reconnu")
 	}
@@ -112,8 +120,8 @@ func ReadRuntimeGeoTag(tag []byte) (RuntimeGeo, error) {
 	return RuntimeGeo{}, last
 }
 
-func runtimeGeoFromTagInfo(ti tagInfo) (RuntimeGeo, error) {
-	offs, targets, err := ti.rootBlockRefs()
+func runtimeGeoFromTagInfo(ti TagInfo) (RuntimeGeo, error) {
+	offs, targets, err := ti.RootBlockRefs()
 	if err != nil {
 		return RuntimeGeo{}, err
 	}
@@ -126,14 +134,14 @@ func runtimeGeoFromTagInfo(ti tagInfo) (RuntimeGeo, error) {
 		return RuntimeGeo{}, fmt.Errorf("himap: aucun tag-block a l'offset %d (offsets vus: %v)",
 			rtgoOffPerMeshData, offs)
 	}
-	abs, size := ti.blockAbs(cible)
+	abs, size := ti.BlockAbs(cible)
 	if abs < 0 || size < 0 || abs+size > len(ti.tag) {
 		return RuntimeGeo{}, fmt.Errorf("himap: bloc Per Mesh Data hors borne")
 	}
 	if size%perMeshStride != 0 {
 		return RuntimeGeo{}, fmt.Errorf("%w (taille %d)", ErrPerMeshStride, size)
 	}
-	absB, err := premiereBoite(ti, parOffset, rtgoOffBoundingBoxes)
+	absB, err := PremiereBoite(ti, parOffset, rtgoOffBoundingBoxes)
 	if err != nil {
 		return RuntimeGeo{}, err
 	}
@@ -148,10 +156,10 @@ func runtimeGeoFromTagInfo(ti tagInfo) (RuntimeGeo, error) {
 	}, nil
 }
 
-// modeGeoFromTagInfo decode le root struct d'un tag `mode` (render_model) : les Sections
+// ModeGeoFromTagInfo decode le root struct d'un tag `mode` (render_model) : les Sections
 // donnent les maillages, le BoundingBoxBlock donne les bornes uniques du modele.
-func modeGeoFromTagInfo(ti tagInfo) (RuntimeGeo, error) {
-	offs, targets, err := ti.rootBlockRefs()
+func ModeGeoFromTagInfo(ti TagInfo) (RuntimeGeo, error) {
+	offs, targets, err := ti.RootBlockRefs()
 	if err != nil {
 		return RuntimeGeo{}, err
 	}
@@ -164,11 +172,14 @@ func modeGeoFromTagInfo(ti tagInfo) (RuntimeGeo, error) {
 		return RuntimeGeo{}, fmt.Errorf("himap: aucun tag-block Sections a l'offset %d (offsets vus: %v)",
 			modeOffSections, offs)
 	}
-	absS, sizeS := ti.blockAbs(sections)
+	if sections < 0 {
+		return RuntimeGeo{}, ErrSansSections
+	}
+	absS, sizeS := ti.BlockAbs(sections)
 	if absS < 0 || sizeS <= 0 || sizeS%sectionStride != 0 || absS+sizeS > len(ti.tag) {
 		return RuntimeGeo{}, fmt.Errorf("himap: bloc Sections de taille %d non multiple de %d", sizeS, sectionStride)
 	}
-	absB, err := premiereBoite(ti, parOffset, modeOffBoundingBoxes)
+	absB, err := PremiereBoite(ti, parOffset, modeOffBoundingBoxes)
 	if err != nil {
 		return RuntimeGeo{}, err
 	}
@@ -182,15 +193,15 @@ func modeGeoFromTagInfo(ti tagInfo) (RuntimeGeo, error) {
 	}, nil
 }
 
-// premiereBoite rend la position du premier enregistrement du bloc BoundingBoxes, au champ
+// PremiereBoite rend la position du premier enregistrement du bloc BoundingBoxes, au champ
 // racine `off`. Reclaimer documente des modes SANS boite (attaches) : sans elle, aucune
 // dequantification possible, le tag est declare illisible, jamais devine.
-func premiereBoite(ti tagInfo, parOffset map[int]int, off int) (int, error) {
+func PremiereBoite(ti TagInfo, parOffset map[int]int, off int) (int, error) {
 	cible, ok := parOffset[off]
 	if !ok {
 		return -1, fmt.Errorf("himap: aucun tag-block BoundingBoxes a l'offset %d", off)
 	}
-	abs, size := ti.blockAbs(cible)
+	abs, size := ti.BlockAbs(cible)
 	if abs < 0 || size < bboxStride || size%bboxStride != 0 || abs+bboxStride > len(ti.tag) {
 		return -1, fmt.Errorf("himap: bloc BoundingBoxes de taille %d non multiple de %d", size, bboxStride)
 	}

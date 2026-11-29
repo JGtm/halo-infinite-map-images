@@ -52,15 +52,15 @@ func mesureLevl(modulePath string) (temoinLevl, error) {
 	if err != nil {
 		return t, err
 	}
-	ti, err := meilleurTagInfo(tag)
+	ti, err := MeilleurTagInfo(tag)
 	if err != nil {
 		return t, err
 	}
-	root, err := ti.rootBlockIndex()
+	root, err := ti.RootBlockIndex()
 	if err != nil {
 		return t, err
 	}
-	rootAbs, rootSize := ti.blockAbs(root)
+	rootAbs, rootSize := ti.BlockAbs(root)
 	t.tailleRoot = rootSize
 	if levlChampNames+0x14 <= rootSize {
 		t.nNoms = u32(ti.tag, rootAbs+levlChampNames+0x10)
@@ -68,11 +68,11 @@ func mesureLevl(modulePath string) (temoinLevl, error) {
 	if levlChampVolumes+0x14 <= rootSize {
 		t.nVolumes = u32(ti.tag, rootAbs+levlChampVolumes+0x10)
 	}
-	for _, l := range liensBlocs(ti) {
-		if l.owner != root {
+	for _, l := range LiensBlocs(ti) {
+		if l.Owner != root {
 			continue
 		}
-		switch l.fieldOff {
+		switch l.FieldOff {
 		case levlChampNames:
 			t.blocNoms = true
 		case levlChampVolumes:
@@ -183,17 +183,17 @@ func litVolumesBruts(modulePath string) ([]volumeBrut, error) {
 	if err != nil {
 		return nil, err
 	}
-	ti, err := meilleurTagInfo(tag)
+	ti, err := MeilleurTagInfo(tag)
 	if err != nil {
 		return nil, err
 	}
-	root, err := ti.rootBlockIndex()
+	root, err := ti.RootBlockIndex()
 	if err != nil {
 		return nil, err
 	}
-	parOwnerOff := map[[2]int]lienBloc{}
-	for _, l := range liensBlocs(ti) {
-		parOwnerOff[[2]int{l.owner, l.fieldOff}] = l
+	parOwnerOff := map[[2]int]LienBloc{}
+	for _, l := range LiensBlocs(ti) {
+		parOwnerOff[[2]int{l.Owner, l.FieldOff}] = l
 	}
 	lv, ok := parOwnerOff[[2]int{root, levlChampVolumes}]
 	if !ok {
@@ -217,8 +217,8 @@ func litVolumesBruts(modulePath string) ([]volumeBrut, error) {
 		for a := 0; a < 3; a++ {
 			v.Pos[a] = f32(ti.tag, r+levlVolOffPos+4*a)
 		}
-		if lp, okp := parOwnerOff[[2]int{lv.target, i*levlStrideVolume + levlVolOffPolygon}]; okp {
-			_, pSize := ti.blockAbs(lp.target)
+		if lp, okp := parOwnerOff[[2]int{lv.Target, i*levlStrideVolume + levlVolOffPolygon}]; okp {
+			_, pSize := ti.BlockAbs(lp.Target)
 			v.NbPoly = pSize / 12
 		}
 		out = append(out, v)

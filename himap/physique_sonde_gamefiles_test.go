@@ -110,7 +110,7 @@ func decodePhysique(tag []byte, o, idx, decalage int) physiqueInstance {
 	return p
 }
 
-// physiqueEtGuidsDuTag decode, dans le MEME tagInfo valide, le bloc physique et les
+// physiqueEtGuidsDuTag decode, dans le MEME TagInfo valide, le bloc physique et les
 // external_guid (@0x12C) des instances de geometrie.
 func physiqueEtGuidsDuTag(tag []byte, decalage int) ([]physiqueInstance, map[uint32]int, Bounds, error) {
 	pluginOnce.Do(loadPlugin)
@@ -118,7 +118,7 @@ func physiqueEtGuidsDuTag(tag []byte, decalage int) ([]physiqueInstance, map[uin
 		return nil, nil, Bounds{}, pluginErr
 	}
 	var last error = fmt.Errorf("en-tete de tag non reconnu")
-	for _, ti := range tagCandidates(tag) {
+	for _, ti := range TagCandidates(tag) {
 		b, _, err := boundsFromTagInfo(ti)
 		if err != nil {
 			last = err
@@ -131,7 +131,7 @@ func physiqueEtGuidsDuTag(tag []byte, decalage int) ([]physiqueInstance, map[uin
 		}
 		var phys []physiqueInstance
 		if target >= 0 {
-			abs, size := ti.blockAbs(target)
+			abs, size := ti.BlockAbs(target)
 			if abs < 0 || size < 0 || abs+size > len(ti.tag) {
 				return nil, nil, Bounds{}, fmt.Errorf("bloc physique hors borne")
 			}
@@ -146,7 +146,7 @@ func physiqueEtGuidsDuTag(tag []byte, decalage int) ([]physiqueInstance, map[uin
 		}
 		guids := map[uint32]int{}
 		if gt, err := ti.blockByPluginName(instancesBlockName); err == nil && gt >= 0 {
-			abs, size := ti.blockAbs(gt)
+			abs, size := ti.BlockAbs(gt)
 			for i := 0; i*instanceStride+0x130 <= size; i++ {
 				guids[uint32(u32(ti.tag, abs+i*instanceStride+0x12C))] = i
 			}
@@ -208,7 +208,7 @@ func fractionOrthonormee(phys []physiqueInstance) float64 {
 // au-dessus de 90 %.
 func scanBaseOrthonormee(t *testing.T, tag []byte) {
 	t.Helper()
-	for _, ti := range tagCandidates(tag) {
+	for _, ti := range TagCandidates(tag) {
 		if _, _, err := boundsFromTagInfo(ti); err != nil {
 			continue
 		}
@@ -216,7 +216,7 @@ func scanBaseOrthonormee(t *testing.T, tag []byte) {
 		if err != nil || target < 0 {
 			return
 		}
-		abs, size := ti.blockAbs(target)
+		abs, size := ti.BlockAbs(target)
 		n := size / phyStride
 		for o := 0; o+36 <= phyStride; o += 4 {
 			ok := 0
@@ -246,7 +246,7 @@ func scanBaseOrthonormee(t *testing.T, tag []byte) {
 // guidsRendus rend l'external_guid de CHAQUE instance de rendu (avec doublons — c'est la
 // couverture par instance qui se mesure, pas par guid distinct).
 func guidsRendus(tag []byte) []uint32 {
-	for _, ti := range tagCandidates(tag) {
+	for _, ti := range TagCandidates(tag) {
 		if _, _, err := boundsFromTagInfo(ti); err != nil {
 			continue
 		}
@@ -254,7 +254,7 @@ func guidsRendus(tag []byte) []uint32 {
 		if err != nil || gt < 0 {
 			return nil
 		}
-		abs, size := ti.blockAbs(gt)
+		abs, size := ti.BlockAbs(gt)
 		n := size / instanceStride
 		out := make([]uint32, 0, n)
 		for i := 0; i < n; i++ {
@@ -269,7 +269,7 @@ func guidsRendus(tag []byte) []uint32 {
 // pour identifier les 16 octets que le plugin ne declare pas.
 func dumpEnregistrements(t *testing.T, tag []byte, nb int) {
 	t.Helper()
-	for _, ti := range tagCandidates(tag) {
+	for _, ti := range TagCandidates(tag) {
 		if _, _, err := boundsFromTagInfo(ti); err != nil {
 			continue
 		}
@@ -277,7 +277,7 @@ func dumpEnregistrements(t *testing.T, tag []byte, nb int) {
 		if err != nil || target < 0 {
 			return
 		}
-		abs, size := ti.blockAbs(target)
+		abs, size := ti.BlockAbs(target)
 		n := size / phyStride
 		if nb > n {
 			nb = n
@@ -334,7 +334,7 @@ func TestSondePhysique(t *testing.T) {
 			t.Logf("%s : %d instances physiques · %d instances de rendu", c.nom, len(phys), len(bsp.Instances))
 
 			// Inventaire racine : compte declare par le root block.
-			for _, ti := range tagCandidates(tag) {
+			for _, ti := range TagCandidates(tag) {
 				if _, _, err := boundsFromTagInfo(ti); err != nil {
 					continue
 				}

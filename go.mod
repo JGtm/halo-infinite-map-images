@@ -4,5 +4,6 @@ go 1.26.11
 
 require (
 	github.com/JGtm/halo-infinite-files-reader v1.3.0
+	github.com/woozymasta/bcn v0.7.0
 	golang.org/x/sys v0.49.0
 )

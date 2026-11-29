@@ -29,8 +29,18 @@ const (
 
 // Offsets dans un enregistrement de LOD render data.
 const (
+	lodOffParts        = 0x28
 	lodOffVertexBuffer = 0x64
 	lodOffIndexBuffer  = 0x8A
+)
+
+// Un enregistrement du bloc `parts` d'un LOD (Reclaimer `SubmeshBlock`, 24 o) : le rang du
+// materiau dans la liste de l'instance, puis la plage du tampon d'indices qu'il couvre.
+const (
+	partStride      = 24
+	partOffMateriau = 0x00
+	partOffDebut    = 0x04
+	partOffCompte   = 0x08
 )
 
 // Offsets des bornes dans un enregistrement `Per Mesh Data` (144 o).
@@ -59,8 +69,8 @@ const (
 // quantMax : les sommets sont quantifies sur 16 bits pleins.
 const quantMax = 65535.0
 
-// bufferDesc decrit un tampon dans le blob de ressources.
-type bufferDesc struct {
+// BufferDesc decrit un tampon dans le blob de ressources.
+type BufferDesc struct {
 	Usage  uint32
 	Stride int
 	Count  int
@@ -72,15 +82,32 @@ type bufferDesc struct {
 type Mesh struct {
 	Vertices  [][3]float64
 	Triangles [][3]int
+	// Parts decoupe Triangles par materiau. Un triangle hors de toute part n'a pas de
+	// materiau connu ; un maillage sans bloc `parts` en porte une seule, de rang 0.
+	Parts []PartMaillage
+	// UV : les trois jeux de coordonnees de texture par sommet ; un jeu vaut nil quand le LOD
+	// ne le porte pas lisible.
+	UV [NJeuxUV][][2]float32
+	// Normales : les normales unitaires des sommets du jeu, en repere local ;
+	// nil tant qu'elles ne sont pas lues (MeshAvecNormales, geometry_normales.go).
+	Normales [][3]float32
+}
+
+// PartMaillage : les triangles [Debut, Debut+Compte) de Mesh.Triangles, dessines avec le
+// materiau de rang Materiau dans Instance.Materiaux.
+type PartMaillage struct {
+	Materiau int
+	Debut    int
+	Compte   int
 }
 
 // RuntimeGeoAsset est un tag `rtgo` pret a rendre des maillages.
 type RuntimeGeoAsset struct {
-	info        tagInfo
+	info        TagInfo
 	geo         RuntimeGeo
 	blob        []byte
-	vertexDescs []bufferDesc
-	indexDescs  []bufferDesc
+	vertexDescs []BufferDesc
+	indexDescs  []BufferDesc
 	// PlafondTriangles remplace MaxTrianglesPerMesh quand il est > 0. Expose parce que ce
 	// plafond n'est pas neutre : il decide quel niveau de detail est retenu, et donc si un
 	// grand maillage de terrain arrive entier ou grossier.
@@ -96,19 +123,25 @@ func (a *RuntimeGeoAsset) MeshCount() int { return a.geo.MeshCount }
 
 // NewRuntimeGeoAsset assemble tout ce qu'il faut pour decoder les maillages d'un tag `rtgo`.
 func NewRuntimeGeoAsset(tag, resourceBlob []byte) (*RuntimeGeoAsset, error) {
-	return nouvelAsset(tag, resourceBlob, runtimeGeoFromTagInfo, GroupeRtgo)
+	return NouvelAsset(tag, resourceBlob, runtimeGeoFromTagInfo, GroupeRtgo)
 }
 
 // NewRenderModelAsset assemble les maillages d'un tag `mode` (render_model) — meme mecanique
 // de sections, de descripteurs et de blob que le rtgo, seul le root struct change (rtgo.go).
 func NewRenderModelAsset(tag, resourceBlob []byte) (*RuntimeGeoAsset, error) {
-	return nouvelAsset(tag, resourceBlob, modeGeoFromTagInfo, GroupeMode)
+	return NouvelAsset(tag, resourceBlob, ModeGeoFromTagInfo, GroupeMode)
 }
 
-func nouvelAsset(tag, blob []byte, decode func(tagInfo) (RuntimeGeo, error), groupe string) (*RuntimeGeoAsset, error) {
-	for _, ti := range tagCandidates(tag) {
+// NouvelAsset decode le premier candidat d'en-tete qui se lit ; quand aucun ne se lit, l'erreur
+// rend la raison du premier (ErrSansSections en fait partie).
+func NouvelAsset(tag, blob []byte, decode func(TagInfo) (RuntimeGeo, error), groupe string) (*RuntimeGeoAsset, error) {
+	var premiere error
+	for _, ti := range TagCandidates(tag) {
 		geo, err := decode(ti)
 		if err != nil {
+			if premiere == nil {
+				premiere = err
+			}
 			continue
 		}
 		a := &RuntimeGeoAsset{info: ti, geo: geo, blob: blob}
@@ -116,7 +149,10 @@ func nouvelAsset(tag, blob []byte, decode func(tagInfo) (RuntimeGeo, error), gro
 		a.indexDescs = a.findDescTable(indexDescStride, decodeIndexDesc)
 		return a, nil
 	}
-	return nil, fmt.Errorf("himap: tag %s illisible", groupe)
+	if premiere == nil {
+		return nil, fmt.Errorf("himap: tag %s illisible", groupe)
+	}
+	return nil, fmt.Errorf("himap: tag %s illisible : %w", groupe, premiere)
 }
 
 // findDescTable retient le data-block qui est un tableau COHERENT de descripteurs.
@@ -124,15 +160,15 @@ func nouvelAsset(tag, blob []byte, decode func(tagInfo) (RuntimeGeo, error), gro
 // La table n'est pas designee par un chemin de champs : on la reconnait a son invariant
 // interne — `size == count * stride` sur TOUS ses enregistrements. C'est un test qui separe
 // (un bloc quelconque ne le verifie pas), et a egalite on garde le plus grand.
-func (a *RuntimeGeoAsset) findDescTable(stride int, dec func([]byte) (bufferDesc, bool)) []bufferDesc {
-	var best []bufferDesc
+func (a *RuntimeGeoAsset) findDescTable(stride int, dec func([]byte) (BufferDesc, bool)) []BufferDesc {
+	var best []BufferDesc
 	for i := 0; i < a.info.dataBlocks; i++ {
-		abs, size := a.info.blockAbs(i)
+		abs, size := a.info.BlockAbs(i)
 		if size < stride || size%stride != 0 || abs < 0 || abs+size > len(a.info.tag) {
 			continue
 		}
 		n := size / stride
-		out := make([]bufferDesc, 0, n)
+		out := make([]BufferDesc, 0, n)
 		ok := true
 		for k := 0; k < n; k++ {
 			d, valide := dec(a.info.tag[abs+k*stride : abs+(k+1)*stride])
@@ -149,8 +185,8 @@ func (a *RuntimeGeoAsset) findDescTable(stride int, dec func([]byte) (bufferDesc
 	return best
 }
 
-func decodeVertexDesc(r []byte) (bufferDesc, bool) {
-	d := bufferDesc{
+func decodeVertexDesc(r []byte) (BufferDesc, bool) {
+	d := BufferDesc{
 		Usage:  binary.LittleEndian.Uint32(r[4:]),
 		Stride: int(binary.LittleEndian.Uint16(r[8:])),
 		Count:  int(binary.LittleEndian.Uint32(r[0x0C:])),
@@ -160,8 +196,8 @@ func decodeVertexDesc(r []byte) (bufferDesc, bool) {
 	return d, d.Stride > 0 && d.Count > 0 && d.Size == d.Count*d.Stride
 }
 
-func decodeIndexDesc(r []byte) (bufferDesc, bool) {
-	d := bufferDesc{
+func decodeIndexDesc(r []byte) (BufferDesc, bool) {
+	d := BufferDesc{
 		Stride: int(r[1]),
 		Count:  int(binary.LittleEndian.Uint32(r[4:])),
 		Offset: int(binary.LittleEndian.Uint32(r[8:])),
@@ -170,16 +206,19 @@ func decodeIndexDesc(r []byte) (bufferDesc, bool) {
 	return d, (d.Stride == 2 || d.Stride == 4) && d.Count > 0 && d.Size == d.Count*d.Stride
 }
 
-// lodEntry : un niveau de detail d'un maillage.
+// LodEntry : un niveau de detail d'un maillage.
 //
 // `abs` est l'offset ABSOLU de l'enregistrement dans les octets du tag. Il n'est pas la pour
 // decorer : les drapeaux de visibilite du LOD (`lod flags`, `lod render flags`, cf.
 // filtres_reclaimer.go) ne se lisent nulle part ailleurs, et les recalculer dans un second
 // parcours donnerait deux lectures a maintenir du meme bloc.
-type lodEntry struct{ vertexBuf, indexBuf, abs int }
+//
+// `bloc` / `rang` situent l'enregistrement dans son data-block : c'est la cle de la
+// struct-table pour ses blocs imbriques (`parts`).
+type LodEntry struct{ VertexBuf, IndexBuf, abs, bloc, rang int }
 
-// lods rend les niveaux de detail d'un maillage.
-func (a *RuntimeGeoAsset) lods(meshIndex int) []lodEntry {
+// Lods rend les niveaux de detail d'un maillage.
+func (a *RuntimeGeoAsset) Lods(meshIndex int) []LodEntry {
 	sections := a.geo.SectionsTarget
 	if sections < 0 {
 		return nil
@@ -198,17 +237,19 @@ func (a *RuntimeGeoAsset) lods(meshIndex int) []lodEntry {
 	if cible < 0 {
 		return nil
 	}
-	abs, size := a.info.blockAbs(cible)
+	abs, size := a.info.BlockAbs(cible)
 	if abs < 0 || size <= 0 || abs+size > len(a.info.tag) || size%lodStride != 0 {
 		return nil
 	}
-	out := make([]lodEntry, 0, size/lodStride)
+	out := make([]LodEntry, 0, size/lodStride)
 	for k := 0; k < size/lodStride; k++ {
 		r := a.info.tag[abs+k*lodStride:]
-		out = append(out, lodEntry{
-			vertexBuf: int(binary.LittleEndian.Uint16(r[lodOffVertexBuffer:])),
-			indexBuf:  int(binary.LittleEndian.Uint16(r[lodOffIndexBuffer:])),
+		out = append(out, LodEntry{
+			VertexBuf: int(binary.LittleEndian.Uint16(r[lodOffVertexBuffer:])),
+			IndexBuf:  int(binary.LittleEndian.Uint16(r[lodOffIndexBuffer:])),
 			abs:       abs + k*lodStride,
+			bloc:      cible,
+			rang:      k,
 		})
 	}
 	return out
@@ -268,20 +309,20 @@ const MaxTrianglesPerMesh = 40000
 //
 // Expose pour le diagnostic et pour les temoins : sans lui, on ne peut pas comparer deux
 // lectures de dequantification sur les MEMES octets, donc pas departager la bonne.
-func (a *RuntimeGeoAsset) MeshBuffers(meshIndex int) (vertex, index bufferDesc, ok bool) {
-	l, ok := a.chooseLOD(meshIndex)
+func (a *RuntimeGeoAsset) MeshBuffers(meshIndex int) (vertex, index BufferDesc, ok bool) {
+	l, ok := a.ChooseLOD(meshIndex)
 	if !ok {
 		return vertex, index, false
 	}
-	return a.vertexDescs[l.vertexBuf], a.indexDescs[l.indexBuf], true
+	return a.vertexDescs[l.VertexBuf], a.indexDescs[l.IndexBuf], true
 }
 
-// chooseLOD applique la regle de finesse : le LOD le plus fin sous le plafond de
+// ChooseLOD applique la regle de finesse : le LOD le plus fin sous le plafond de
 // triangles, sinon le plus grossier.
-func (a *RuntimeGeoAsset) chooseLOD(meshIndex int) (lodEntry, bool) {
-	lods := a.lods(meshIndex)
+func (a *RuntimeGeoAsset) ChooseLOD(meshIndex int) (LodEntry, bool) {
+	lods := a.Lods(meshIndex)
 	if len(lods) == 0 {
-		return lodEntry{}, false
+		return LodEntry{}, false
 	}
 	plafond := MaxTrianglesPerMesh
 	if a.PlafondTriangles > 0 {
@@ -293,10 +334,10 @@ func (a *RuntimeGeoAsset) chooseLOD(meshIndex int) (lodEntry, bool) {
 	// explique aussi pourquoi relever le plafond ne changeait rien : le premier passait deja.
 	choix, mieux := -1, -1
 	for k, l := range lods {
-		if l.indexBuf >= len(a.indexDescs) || l.vertexBuf >= len(a.vertexDescs) {
+		if l.IndexBuf >= len(a.indexDescs) || l.VertexBuf >= len(a.vertexDescs) {
 			continue
 		}
-		n := a.indexDescs[l.indexBuf].Count / 3
+		n := a.indexDescs[l.IndexBuf].Count / 3
 		if n <= plafond && n > mieux {
 			mieux, choix = n, k
 		}
@@ -305,8 +346,8 @@ func (a *RuntimeGeoAsset) chooseLOD(meshIndex int) (lodEntry, bool) {
 		choix = len(lods) - 1
 	}
 	l := lods[choix]
-	if l.vertexBuf >= len(a.vertexDescs) || l.indexBuf >= len(a.indexDescs) {
-		return lodEntry{}, false
+	if l.VertexBuf >= len(a.vertexDescs) || l.IndexBuf >= len(a.indexDescs) {
+		return LodEntry{}, false
 	}
 	return l, true
 }
@@ -345,10 +386,11 @@ func DequantSigne(q uint16, mn, mx float64) float64 {
 
 // MeshDequant decode un maillage avec une lecture de quantification donnee.
 func (a *RuntimeGeoAsset) MeshDequant(meshIndex int, dq Dequant) *Mesh {
-	vd, id, ok := a.MeshBuffers(meshIndex)
+	l, ok := a.ChooseLOD(meshIndex)
 	if !ok {
 		return nil
 	}
+	vd, id := a.vertexDescs[l.VertexBuf], a.indexDescs[l.IndexBuf]
 	if vd.Usage != vertexUsagePosition || vd.Stride != vertexStridePosition {
 		return nil
 	}
@@ -368,16 +410,49 @@ func (a *RuntimeGeoAsset) MeshDequant(meshIndex int, dq Dequant) *Mesh {
 		}
 	}
 
-	return &Mesh{Vertices: verts, Triangles: a.triangles(id, len(verts))}
+	tris, gardes := a.LitTriangles(id, len(verts))
+	return &Mesh{Vertices: verts, Triangles: tris, Parts: a.LitParts(l, gardes, len(tris)), UV: a.LitUVs(l, len(verts))}
 }
 
-// triangles lit le tampon d'indices et rend les faces dont les trois sommets existent.
+// LitParts lit le bloc `parts` du LOD retenu et traduit chaque plage d'INDICES en plage de
+// TRIANGLES gardes. gardes[f] est le nombre de triangles gardes avant la face f (cf.
+// triangles) : une face ecartee n'est donc comptee dans aucune part.
+func (a *RuntimeGeoAsset) LitParts(l LodEntry, gardes []int, nTris int) []PartMaillage {
+	cible := a.info.SubBlockTarget(l.bloc, l.rang*lodStride+lodOffParts)
+	if cible < 0 {
+		return []PartMaillage{{Materiau: 0, Debut: 0, Compte: nTris}}
+	}
+	abs, size := a.info.BlockAbs(cible)
+	if abs < 0 || size <= 0 || abs+size > len(a.info.tag) || size%partStride != 0 {
+		return []PartMaillage{{Materiau: 0, Debut: 0, Compte: nTris}}
+	}
+	faces := len(gardes) - 1
+	out := make([]PartMaillage, 0, size/partStride)
+	for k := 0; k < size/partStride; k++ {
+		r := abs + k*partStride
+		f0 := min(max(u32(a.info.tag, r+partOffDebut)/3, 0), faces)
+		f1 := min(max(f0+u32(a.info.tag, r+partOffCompte)/3, f0), faces)
+		if gardes[f1] > gardes[f0] {
+			out = append(out, PartMaillage{
+				Materiau: int(int16(u16(a.info.tag, r+partOffMateriau))),
+				Debut:    gardes[f0],
+				Compte:   gardes[f1] - gardes[f0],
+			})
+		}
+	}
+	return out
+}
+
+// LitTriangles lit le tampon d'indices et rend les faces dont les trois sommets existent, avec
+// le compte cumule des faces gardees (gardes[f] = gardees avant la face f, len = faces+1).
 //
 // Une face dont un indice depasse le tampon de sommets est ECARTEE, pas corrigee : elle
 // signale un appariement LOD/tampon faux, et la rendre inventerait de la geometrie.
-func (a *RuntimeGeoAsset) triangles(id bufferDesc, nVerts int) [][3]int {
+func (a *RuntimeGeoAsset) LitTriangles(id BufferDesc, nVerts int) ([][3]int, []int) {
 	out := make([][3]int, 0, id.Count/3)
+	gardes := make([]int, 0, id.Count/3+1)
 	for i := 0; i+2 < id.Count; i += 3 {
+		gardes = append(gardes, len(out))
 		var t [3]int
 		hors := false
 		for k := 0; k < 3; k++ {
@@ -397,5 +472,5 @@ func (a *RuntimeGeoAsset) triangles(id bufferDesc, nVerts int) [][3]int {
 			out = append(out, t)
 		}
 	}
-	return out
+	return out, append(gardes, len(out))
 }

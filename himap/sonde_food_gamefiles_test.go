@@ -70,7 +70,7 @@ func TestSondeFoodDeps(t *testing.T) {
 			t.Logf("food %d : %v", int32(f.GlobalID), err)
 			continue
 		}
-		ti, err := meilleurTagInfo(tag)
+		ti, err := MeilleurTagInfo(tag)
 		if err != nil {
 			t.Errorf("food %d (%s) : %v", int32(f.GlobalID), role, err)
 			continue
@@ -93,8 +93,8 @@ func TestSondeFoodDeps(t *testing.T) {
 		}
 		// Les data-blocks du root et leurs premiers u32, pour reperer un enum de
 		// comportement qui differerait entre zone de mode et volume de mort.
-		root, _ := ti.rootBlockIndex()
-		abs, size := ti.blockAbs(root)
+		root, _ := ti.RootBlockIndex()
+		abs, size := ti.BlockAbs(root)
 		ligne := "   root u32:"
 		for o := 0; o < size && o < 96; o += 4 {
 			ligne += fmt.Sprintf(" %08x", uint32(u32(tag, abs+o)))

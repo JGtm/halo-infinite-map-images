@@ -228,22 +228,22 @@ func LitSddt(cheminModule string) (Sddt, error) {
 }
 
 func litSddtTag(tag []byte) (Sddt, error) {
-	ti, err := meilleurTagInfo(tag)
+	ti, err := MeilleurTagInfo(tag)
 	if err != nil {
 		return Sddt{}, err
 	}
-	root, err := ti.rootBlockIndex()
+	root, err := ti.RootBlockIndex()
 	if err != nil {
 		return Sddt{}, err
 	}
-	parOwnerOff := map[[2]int]lienBloc{}
-	for _, l := range liensBlocs(ti) {
-		parOwnerOff[[2]int{l.owner, l.fieldOff}] = l
+	parOwnerOff := map[[2]int]LienBloc{}
+	for _, l := range LiensBlocs(ti) {
+		parOwnerOff[[2]int{l.Owner, l.FieldOff}] = l
 	}
 	var s Sddt
 	// Coquille-frontiere : root @0x58 -> bloc de 28 o -> @0x08 -> records de 68 o.
 	if l, ok := parOwnerOff[[2]int{root, sddtChampFrontieres}]; ok {
-		if lt, ok := parOwnerOff[[2]int{l.target, sddtChampFrontieresTris}]; ok {
+		if lt, ok := parOwnerOff[[2]int{l.Target, sddtChampFrontieresTris}]; ok {
 			abs, size, err := blocVerifie(ti, lt, sddtStrideFrontiere)
 			if err != nil {
 				return Sddt{}, fmt.Errorf("triangles-frontieres : %w", err)
@@ -260,7 +260,7 @@ func litSddtTag(tag []byte) (Sddt, error) {
 			return Sddt{}, fmt.Errorf("volumes d'eau : %w", err)
 		}
 		for i := 0; i*sddtStrideVolume < size; i++ {
-			s.VolumesEau = append(s.VolumesEau, litVolumeEau(ti, parOwnerOff, l.target, abs, i))
+			s.VolumesEau = append(s.VolumesEau, litVolumeEau(ti, parOwnerOff, l.Target, abs, i))
 		}
 	}
 	return s, nil
@@ -269,11 +269,11 @@ func litSddtTag(tag []byte) (Sddt, error) {
 // blocVerifie rend l'adresse et la taille d'un bloc cible en VERIFIANT que sa taille est un
 // multiple exact du stride attendu — un stride qui ne divise pas est une structure inconnue,
 // jamais une troncature silencieuse.
-func blocVerifie(ti tagInfo, l lienBloc, stride int) (int, int, error) {
-	abs, size := ti.blockAbs(l.target)
-	c := compteChamp(ti, l)
+func blocVerifie(ti TagInfo, l LienBloc, stride int) (int, int, error) {
+	abs, size := ti.BlockAbs(l.Target)
+	c := CompteChamp(ti, l)
 	if c < 0 || size != c*stride {
-		return 0, 0, fmt.Errorf("bloc %d : %d o pour %d records de %d o", l.target, size, c, stride)
+		return 0, 0, fmt.Errorf("bloc %d : %d o pour %d records de %d o", l.Target, size, c, stride)
 	}
 	return abs, size, nil
 }
@@ -292,7 +292,7 @@ func litFrontiere(tag []byte, base int) FrontiereSddt {
 	return f
 }
 
-func litVolumeEau(ti tagInfo, parOwnerOff map[[2]int]lienBloc, bloc, abs, i int) VolumeEauSddt {
+func litVolumeEau(ti TagInfo, parOwnerOff map[[2]int]LienBloc, bloc, abs, i int) VolumeEauSddt {
 	base := abs + i*sddtStrideVolume
 	v := VolumeEauSddt{Type: u16(ti.tag, base)}
 	for a := 0; a < 3; a++ {
@@ -300,14 +300,14 @@ func litVolumeEau(ti tagInfo, parOwnerOff map[[2]int]lienBloc, bloc, abs, i int)
 		v.AABBMax[a] = f32(ti.tag, base+sddtVolChampAABB+8*a+4)
 	}
 	if lp, ok := parOwnerOff[[2]int{bloc, i*sddtStrideVolume + sddtVolChampPlans}]; ok {
-		pabs, psize := ti.blockAbs(lp.target)
+		pabs, psize := ti.BlockAbs(lp.Target)
 		for k := 0; k+16 <= psize; k += 16 {
 			v.Plans = append(v.Plans, [4]float64{
 				f32(ti.tag, pabs+k), f32(ti.tag, pabs+k+4), f32(ti.tag, pabs+k+8), f32(ti.tag, pabs+k+12)})
 		}
 	}
 	if lt, ok := parOwnerOff[[2]int{bloc, i*sddtStrideVolume + sddtVolChampTris}]; ok {
-		tabs, tsize := ti.blockAbs(lt.target)
+		tabs, tsize := ti.BlockAbs(lt.Target)
 		for k := 0; k+36 <= tsize; k += 36 {
 			var tri [3][3]float64
 			for s := 0; s < 3; s++ {
@@ -327,18 +327,18 @@ func litVolumeEau(ti tagInfo, parOwnerOff map[[2]int]lienBloc, bloc, abs, i int)
 // Elle a decode sddt et pfnd en une seance ; elle sert ici le lecteur sddt et reste l'outil
 // des sondes de recherche.
 
-// meilleurTagInfo choisit le candidat d'en-tete dont la struct-table se valide (root block
+// MeilleurTagInfo choisit le candidat d'en-tete dont la struct-table se valide (root block
 // trouvable, tous les data-blocks dans les bornes du tag).
-func meilleurTagInfo(tag []byte) (tagInfo, error) {
+func MeilleurTagInfo(tag []byte) (TagInfo, error) {
 	derniere := fmt.Errorf("aucun candidat d'en-tete")
-	for _, ti := range tagCandidates(tag) {
-		if _, err := ti.rootBlockIndex(); err != nil {
+	for _, ti := range TagCandidates(tag) {
+		if _, err := ti.RootBlockIndex(); err != nil {
 			derniere = err
 			continue
 		}
 		ok := true
 		for i := 0; i < ti.dataBlocks; i++ {
-			abs, size := ti.blockAbs(i)
+			abs, size := ti.BlockAbs(i)
 			if abs < 0 || size < 0 || abs+size > len(ti.tag) {
 				ok = false
 				break
@@ -350,49 +350,51 @@ func meilleurTagInfo(tag []byte) (tagInfo, error) {
 		}
 		return ti, nil
 	}
-	return tagInfo{}, derniere
+	return TagInfo{}, derniere
 }
 
-// lienBloc est une reference TagBlock (type 1) de la struct-table : le bloc `owner` porte a
-// `fieldOff` un champ pointant le bloc `target`.
-type lienBloc struct {
-	structIdx int
-	owner     int
-	fieldOff  int
-	target    int
+// LienBloc est une reference TagBlock (type 1) de la struct-table : le bloc `Owner` porte a
+// `FieldOff` un champ pointant le bloc `Target` ; StructIdx est le rang de l'entree dans la table.
+type LienBloc struct {
+	StructIdx int
+	Owner     int
+	FieldOff  int
+	Target    int
 }
 
-func liensBlocs(ti tagInfo) []lienBloc {
-	var out []lienBloc
+// LiensBlocs rend toutes les references TagBlock du tag, triees par bloc proprietaire puis par
+// offset de champ.
+func LiensBlocs(ti TagInfo) []LienBloc {
+	var out []LienBloc
 	for i := 0; i < ti.structs; i++ {
 		b := ti.structTab + i*structEntrySize
 		if u16(ti.tag, b+0x10) != 1 {
 			continue
 		}
-		out = append(out, lienBloc{
-			structIdx: i,
-			owner:     i32(ti.tag, b+0x18),
-			fieldOff:  u32(ti.tag, b+0x1C),
-			target:    i32(ti.tag, b+0x14),
+		out = append(out, LienBloc{
+			StructIdx: i,
+			Owner:     i32(ti.tag, b+0x18),
+			FieldOff:  u32(ti.tag, b+0x1C),
+			Target:    i32(ti.tag, b+0x14),
 		})
 	}
 	sort.Slice(out, func(i, j int) bool {
-		if out[i].owner != out[j].owner {
-			return out[i].owner < out[j].owner
+		if out[i].Owner != out[j].Owner {
+			return out[i].Owner < out[j].Owner
 		}
-		return out[i].fieldOff < out[j].fieldOff
+		return out[i].FieldOff < out[j].FieldOff
 	})
 	return out
 }
 
-// compteChamp lit le count du TagBlock a owner+fieldOff (le count vit a +0x10 du champ,
+// CompteChamp lit le count du TagBlock a owner+fieldOff (le count vit a +0x10 du champ,
 // comme dans describeRootBlocks).
-func compteChamp(ti tagInfo, l lienBloc) int {
-	abs, size := ti.blockAbs(l.owner)
-	if l.fieldOff+0x14 > size || abs+l.fieldOff+0x14 > len(ti.tag) {
+func CompteChamp(ti TagInfo, l LienBloc) int {
+	abs, size := ti.BlockAbs(l.Owner)
+	if l.FieldOff+0x14 > size || abs+l.FieldOff+0x14 > len(ti.tag) {
 		return -1
 	}
-	return u32(ti.tag, abs+l.fieldOff+0x10)
+	return u32(ti.tag, abs+l.FieldOff+0x10)
 }
 
 // ---------------- l'eau sur le fond de carte ----------------

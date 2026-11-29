@@ -25,8 +25,8 @@
 //	                 u32 n_poly @0x7C, ... }
 //	  bloc enfant du volume @local 0x6C : sommets du polygone au sol (3f par sommet)
 //
-// La navigation de struct-table est celle de sddt.go (meilleurTagInfo, liensBlocs,
-// compteChamp) — la lecture d'un tag SANS plugin, déjà promue en production.
+// La navigation de struct-table est celle de sddt.go (MeilleurTagInfo, LiensBlocs,
+// CompteChamp) — la lecture d'un tag SANS plugin, déjà promue en production.
 //
 // DÉPÔT DE JEU : deploy/ds/. C'est la variante sur laquelle la table a été établie et
 // mesurée (callouts_all.py) ; le build serveur dédié porte le scénario complet.
@@ -135,21 +135,21 @@ func ReadModuleCallouts(modulePath string) ([]Callout, error) {
 
 // calloutsFromTag décode les zones nommées d'un tag levl déjà extrait.
 func calloutsFromTag(tag []byte) ([]Callout, error) {
-	ti, err := meilleurTagInfo(tag)
+	ti, err := MeilleurTagInfo(tag)
 	if err != nil {
 		return nil, fmt.Errorf("himap: en-tête levl: %w", err)
 	}
-	root, err := ti.rootBlockIndex()
+	root, err := ti.RootBlockIndex()
 	if err != nil {
 		return nil, fmt.Errorf("himap: levl: %w", err)
 	}
-	liens := liensBlocs(ti)
-	parOwnerOff := map[[2]int]lienBloc{}
+	liens := LiensBlocs(ti)
+	parOwnerOff := map[[2]int]LienBloc{}
 	for _, l := range liens {
-		parOwnerOff[[2]int{l.owner, l.fieldOff}] = l
+		parOwnerOff[[2]int{l.Owner, l.FieldOff}] = l
 	}
 
-	rootAbs, rootSize := ti.blockAbs(root)
+	rootAbs, rootSize := ti.BlockAbs(root)
 	if levlChampNames+0x14 > rootSize {
 		return nil, fmt.Errorf("himap: root block levl trop court (%d o)", rootSize)
 	}
@@ -185,7 +185,7 @@ func calloutsFromTag(tag []byte) ([]Callout, error) {
 }
 
 // litCallout décode une named location et le volume qu'elle désigne.
-func litCallout(ti tagInfo, o, vAbs, nVols int, lv lienBloc, parOwnerOff map[[2]int]lienBloc) (Callout, error) {
+func litCallout(ti TagInfo, o, vAbs, nVols int, lv LienBloc, parOwnerOff map[[2]int]LienBloc) (Callout, error) {
 	vi := int(int16(u16(ti.tag, o+levlNameOffVolume)))
 	c := Callout{
 		VolumeIndex: vi,
@@ -212,8 +212,8 @@ func litCallout(ti tagInfo, o, vAbs, nVols int, lv lienBloc, parOwnerOff map[[2]
 	// Le polygone n'est lu QUE sur les volumes à forme propre : les autres portent
 	// une boîte par défaut (sommets ±0,5, AABB nulle — mesuré sur le balayage des
 	// 22 cartes), pas une forme dessinée.
-	if lp, ok := parOwnerOff[[2]int{lv.target, vi*levlStrideVolume + levlVolOffPolygon}]; ok && c.HasShape {
-		pAbs, pSize := ti.blockAbs(lp.target)
+	if lp, ok := parOwnerOff[[2]int{lv.Target, vi*levlStrideVolume + levlVolOffPolygon}]; ok && c.HasShape {
+		pAbs, pSize := ti.BlockAbs(lp.Target)
 		if err := verifieAABBRelative(ti, r, pAbs, pSize); err != nil {
 			return Callout{}, fmt.Errorf("himap: levl volume %d (%s): %w", vi, c.Name, err)
 		}
@@ -232,7 +232,7 @@ func litCallout(ti tagInfo, o, vAbs, nVols int, lv lienBloc, parOwnerOff map[[2]
 // sommets relatifs — LE témoin qui établit (et garde) le repère des sommets. Un record
 // qui ne le vérifie plus est une structure inconnue : on refuse, on ne translate pas au
 // petit bonheur.
-func verifieAABBRelative(ti tagInfo, volAbs, polyAbs, polySize int) error {
+func verifieAABBRelative(ti TagInfo, volAbs, polyAbs, polySize int) error {
 	if polySize < 12 {
 		return nil
 	}

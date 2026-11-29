@@ -89,7 +89,7 @@ func ordreRegionsBSP(m *himodule.Module, bsps []BSP) ([]uint32, error) {
 		if err != nil {
 			continue
 		}
-		ti, err := meilleurTagInfo(tag)
+		ti, err := MeilleurTagInfo(tag)
 		if err != nil {
 			continue
 		}
@@ -113,10 +113,10 @@ func ordreRegionsBSP(m *himodule.Module, bsps []BSP) ([]uint32, error) {
 
 // ordresDansBlocs rend, pour chaque bloc de donnees du tag qui reference EXACTEMENT l'ensemble
 // des tags sbsp attendus, l'ordre de premiere apparition de leurs GlobalID.
-func ordresDansBlocs(ti tagInfo, attendus map[uint32]bool) [][]uint32 {
+func ordresDansBlocs(ti TagInfo, attendus map[uint32]bool) [][]uint32 {
 	var out [][]uint32
 	for b := 0; b < ti.dataBlocks; b++ {
-		abs, size := ti.blockAbs(b)
+		abs, size := ti.BlockAbs(b)
 		if abs < 0 || size <= 0 || abs+size > len(ti.tag) {
 			continue
 		}

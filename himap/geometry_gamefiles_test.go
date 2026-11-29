@@ -143,7 +143,7 @@ func TestGeometrieCliffhanger(t *testing.T) {
 
 // coherenceAretes rend la PART des aretes plus longues que le quart de la diagonale de la
 // boite du maillage. `faux` rejoue la lecture `i16 + 32768` du prototype Python.
-func coherenceAretes(blob []byte, vd, id bufferDesc, mn, mx [3]float64, faux bool) float64 {
+func coherenceAretes(blob []byte, vd, id BufferDesc, mn, mx [3]float64, faux bool) float64 {
 	if vd.Usage != vertexUsagePosition || vd.Stride != vertexStridePosition ||
 		vd.Offset < 0 || vd.Offset+vd.Size > len(blob) ||
 		id.Offset < 0 || id.Offset+id.Size > len(blob) {

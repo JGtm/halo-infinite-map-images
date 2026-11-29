@@ -140,13 +140,13 @@ func balayeSofd(t *testing.T, root string) corpusSofd {
 // multiple du pas ET dont TOUTES les entrees portent le fourCC `sofa` a `+0x14`. Un bloc qui
 // n'est pas la palette echoue ce test en masse.
 func sofdPalette(raw []byte) []sofdEntree {
-	ti, err := meilleurTagInfo(raw)
+	ti, err := MeilleurTagInfo(raw)
 	if err != nil {
 		return nil
 	}
 	var best []sofdEntree
 	for i := 0; i < ti.dataBlocks; i++ {
-		abs, size := ti.blockAbs(i)
+		abs, size := ti.BlockAbs(i)
 		if size < sofdEntrySize || size%sofdEntrySize != 0 || abs+size > len(raw) {
 			continue
 		}
@@ -179,16 +179,16 @@ func sofdEntrees(raw []byte, abs, n int) ([]sofdEntree, bool) {
 // Les dependances portent le fourCC du groupe pour chaque cible : aucune appartenance a
 // deviner, aucun index a croiser.
 func lisSofa(raw []byte) (sofaInfo, bool) {
-	ti, err := meilleurTagInfo(raw)
+	ti, err := MeilleurTagInfo(raw)
 	if err != nil {
 		return sofaInfo{}, false
 	}
-	rootIdx, err := ti.rootBlockIndex()
+	rootIdx, err := ti.RootBlockIndex()
 	if err != nil {
 		return sofaInfo{}, false
 	}
 	var info sofaInfo
-	abs, size := ti.blockAbs(rootIdx)
+	abs, size := ti.BlockAbs(rootIdx)
 	if size < sofaOffStringID+4 || abs+sofaOffStringID+4 > len(raw) {
 		return sofaInfo{}, false
 	}

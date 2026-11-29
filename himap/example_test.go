@@ -157,3 +157,60 @@ func ExampleCalculeRelief() {
 		log.Fatal(err)
 	}
 }
+
+// Decode a texture of the game: index the modules that hold it, then read the `bitm` tag at the largest
+// mip level whose longest side fits the given size. The pixels are decoded by the bitmapdecode package.
+func ExampleLitBitmap() {
+	deploy := "/path/to/Halo Infinite/deploy" // your install's deploy folder
+	idx, err := himap.NewModuleIndex(deploy + "/pc/globals/common-rtx-new.module")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer idx.Close()
+	const bitmap = 0x12345678 // GlobalID of a `bitm` tag, placeholder
+	tex, err := himap.LitBitmap(idx, bitmap, 512)
+	if err != nil {
+		log.Fatal(err) // himap.ErrFormatBitmap: a pixel format the decoder does not read
+	}
+	b := tex.Image.Bounds()
+	log.Printf("%dx%d, one channel: %v", b.Dx(), b.Dy(), tex.Monocanal)
+}
+
+// Read the header of a decompressed tag, then walk it: the root data-block and one of its nested
+// tag-blocks. TagInfo is read-only; the numbers of the format (here the field offset) are yours to state.
+func ExampleMeilleurTagInfo() {
+	var raw []byte // the decompressed bytes of a tag, from ModuleIndex.Extract
+	ti, err := himap.MeilleurTagInfo(raw)
+	if err != nil {
+		log.Fatal(err)
+	}
+	root, err := ti.RootBlockIndex()
+	if err != nil {
+		log.Fatal(err)
+	}
+	const fieldOffset = 0x48 // offset of a tag-block field in the root struct, placeholder
+	nested := ti.SubBlockTarget(root, fieldOffset)
+	abs, size := ti.BlockAbs(nested)
+	if abs < 0 || abs+size > len(ti.Octets()) {
+		log.Fatal("block outside the tag")
+	}
+	log.Printf("block %d: %d bytes at %d", nested, size, abs)
+}
+
+// Decode a mesh of a `rtgo` with its texture coordinates and its normals, in the local frame of its
+// instance. Mesh returns nil for a mesh with no usable geometry, which is a normal case.
+func ExampleRuntimeGeoAsset_MeshAvecNormales() {
+	var tag, blob []byte // a `rtgo` tag and its resource blob, from ModuleIndex.ExtractWithResources
+	a, err := himap.NewRuntimeGeoAsset(tag, blob)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for k := 0; k < a.MeshCount(); k++ {
+		m := a.MeshAvecNormales(k)
+		if m == nil {
+			continue
+		}
+		log.Printf("mesh %d: %d vertices, %d triangles, %d parts, normals: %v, first texture set: %v",
+			k, len(m.Vertices), len(m.Triangles), len(m.Parts), m.Normales != nil, m.UV[0] != nil)
+	}
+}

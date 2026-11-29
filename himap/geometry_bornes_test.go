@@ -29,7 +29,7 @@ func assetBornes(rtgo bool) *RuntimeGeoAsset {
 			}
 		}
 	}
-	return &RuntimeGeoAsset{info: tagInfo{tag: tag}, geo: geo}
+	return &RuntimeGeoAsset{info: TagInfo{tag: tag}, geo: geo}
 }
 
 // TestBornesDeQuantificationDUnRtgo : la dequantification d'un rtgo se fait entre la boite du tag,

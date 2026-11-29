@@ -15,7 +15,7 @@ package himap
 //
 // CE QUE CETTE SONDE MESURE, ET POURQUOI ELLE EST DURABLE : elle joue le saut avec l'INDEX
 // DE PRODUCTION (`indexForge`) et les FONCTIONS DE PRODUCTION (`modeleParSaut`,
-// `ouvreAsset`) — ce qu'elle publie est ce que la cuisson fait, pas une replique. Elle
+// `OuvreAsset`) — ce qu'elle publie est ce que la cuisson fait, pas une replique. Elle
 // ASSERTE la couverture mesuree : si l'index ou la chaine regressent, elle vire au rouge.
 
 import (
@@ -57,7 +57,7 @@ func TestSondeForgeSautBlocScenMach(t *testing.T) {
 	restantsT, restantsO := 0, 0
 	var exemplesRestants []int32
 	echecs := map[string]int{}          // premier maillon manquant -> nb de type_id
-	modelesSaut := map[refModele]bool{} // modeles distincts atteints par le saut
+	modelesSaut := map[RefModele]bool{} // modeles distincts atteints par le saut
 	for id, n := range nParType {
 		if _, mort := TypesVolumesDeMort[id]; mort {
 			mortsO += n
@@ -74,14 +74,14 @@ func TestSondeForgeSautBlocScenMach(t *testing.T) {
 			t.Errorf("food %d : extraction : %v", id, err)
 			continue
 		}
-		if refs := refsInlineDuGroupe(tag, idx, GroupeRtgo); len(refs) > 0 {
+		if refs := RefsInlineDuGroupe(tag, idx, GroupeRtgo); len(refs) > 0 {
 			directsT++
 			directsO += n
 			continue
 		}
 		if m, ok := modeleParSaut(ctx, idx, tag); ok {
-			sautT[m.groupe]++
-			sautO[m.groupe] += n
+			sautT[m.Groupe]++
+			sautO[m.Groupe] += n
 			modelesSaut[m] = true
 			continue
 		}
@@ -108,7 +108,7 @@ func TestSondeForgeSautBlocScenMach(t *testing.T) {
 	// saut de papier. On ouvre chaque modele du saut par la fonction de production.
 	ouverts, decodables := 0, 0
 	for m := range modelesSaut {
-		a := ouvreAsset(ctx, idx, m.id, m.groupe)
+		a := OuvreAsset(ctx, idx, m.ID, m.Groupe)
 		if a == nil {
 			continue
 		}
@@ -145,12 +145,12 @@ func TestSondeForgeSautBlocScenMach(t *testing.T) {
 // que la sonde dise POURQUOI et pas seulement combien.
 func maillonManquant(idx *ModuleIndex, tagFood []byte) string {
 	for _, groupe := range groupesSautForge {
-		for _, hObjet := range refsInlineDuGroupe(tagFood, idx, groupe) {
+		for _, hObjet := range RefsInlineDuGroupe(tagFood, idx, groupe) {
 			objet, err := idx.Extract(hObjet)
 			if err != nil {
 				return groupe + " illisible"
 			}
-			if len(refsInlineDuGroupe(objet, idx, GroupeHlmt)) == 0 {
+			if len(RefsInlineDuGroupe(objet, idx, GroupeHlmt)) == 0 {
 				return groupe + " sans ref hlmt"
 			}
 			return groupe + " -> hlmt sans ref rtgo ni mode"

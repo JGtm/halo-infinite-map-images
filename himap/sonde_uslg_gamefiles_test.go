@@ -101,14 +101,14 @@ func TestSondeUslgTexteDansLesRessources(t *testing.T) {
 		t.Fatalf("extraire uslg #%d : %v", f.Index, err)
 	}
 	t.Logf("uslg #%d : tag de %d octets", f.Index, len(brut))
-	ti, terr := meilleurTagInfo(brut)
+	ti, terr := MeilleurTagInfo(brut)
 	if terr != nil {
 		t.Fatalf("struct-table du tag uslg : %v", terr)
 	}
-	for _, l := range liensBlocs(ti) {
-		_, taille := ti.blockAbs(l.target)
-		n := compteChamp(ti, l)
-		t.Logf("  bloc %d : %d octets, %d entrees (stride %d) — les langues", l.target, taille, n, taille/maxi(n, 1))
+	for _, l := range LiensBlocs(ti) {
+		_, taille := ti.BlockAbs(l.Target)
+		n := CompteChamp(ti, l)
+		t.Logf("  bloc %d : %d octets, %d entrees (stride %d) — les langues", l.Target, taille, n, taille/maxi(n, 1))
 	}
 	blob, berr := m.ResourceBlob(f)
 	if berr != nil {

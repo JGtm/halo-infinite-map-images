@@ -187,7 +187,7 @@ func TestSondeGeometrieTccg(t *testing.T) {
 			echecs++
 			continue
 		}
-		ti, err := meilleurTagInfo(tag)
+		ti, err := MeilleurTagInfo(tag)
 		if err != nil {
 			echecs++
 		} else {
@@ -204,26 +204,26 @@ func TestSondeGeometrieTccg(t *testing.T) {
 }
 
 // dumpArbreTag journalise la table des blocs d'un tag : tailles et strides candidats.
-func dumpArbreTag(t *testing.T, ti tagInfo, idx, taille int) {
+func dumpArbreTag(t *testing.T, ti TagInfo, idx, taille int) {
 	t.Helper()
 	t.Logf("--- tccg#%d (%d o) : %d data-blocks, %d structs ---",
 		idx, taille, ti.dataBlocks, ti.structs)
 	for i := 0; i < ti.dataBlocks && i < 16; i++ {
-		abs, size := ti.blockAbs(i)
+		abs, size := ti.BlockAbs(i)
 		t.Logf("    bloc %2d : offset %7d, %8d o", i, abs, size)
 	}
-	for _, l := range liensBlocs(ti) {
-		if l.owner < 0 {
+	for _, l := range LiensBlocs(ti) {
+		if l.Owner < 0 {
 			continue
 		}
-		_, size := ti.blockAbs(l.target)
-		c := compteChamp(ti, l)
+		_, size := ti.BlockAbs(l.Target)
+		c := CompteChamp(ti, l)
 		stride := 0
 		if c > 0 {
 			stride = size / c
 		}
 		t.Logf("    lien bloc %d @0x%02x -> bloc %d : %d records, stride %d",
-			l.owner, l.fieldOff, l.target, c, stride)
+			l.Owner, l.FieldOff, l.Target, c, stride)
 	}
 }
 
@@ -245,13 +245,13 @@ func TestSondeCadreTccg(t *testing.T) {
 		if err != nil {
 			continue
 		}
-		ti, err := meilleurTagInfo(tag)
+		ti, err := MeilleurTagInfo(tag)
 		if err != nil {
 			continue
 		}
 		t.Logf("--- tccg#%d (%d o) ---", fs[k].Index, len(tag))
 		for b := 0; b < ti.dataBlocks; b++ {
-			abs, size := ti.blockAbs(b)
+			abs, size := ti.BlockAbs(b)
 			if size > 256 || size < 8 {
 				continue
 			}
@@ -268,12 +268,12 @@ func TestSondeCadreTccg(t *testing.T) {
 		if err != nil {
 			continue
 		}
-		ti, err := meilleurTagInfo(tag)
+		ti, err := MeilleurTagInfo(tag)
 		if err != nil {
 			continue
 		}
 		for b := 0; b < ti.dataBlocks; b++ {
-			abs, size := ti.blockAbs(b)
+			abs, size := ti.BlockAbs(b)
 			if size != 48 {
 				continue
 			}
@@ -326,11 +326,11 @@ func TestSondeChargeTccg(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
-	ti, err := meilleurTagInfo(tag)
+	ti, err := MeilleurTagInfo(tag)
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
-	abs, size := ti.blockAbs(0)
+	abs, size := ti.BlockAbs(0)
 	t.Logf("bloc 0 : offset %d, %d o", abs, size)
 	t.Logf("  128 premiers octets : % x", tag[abs:abs+128])
 	// magies Havok / conteneurs connus

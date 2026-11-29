@@ -442,9 +442,9 @@ func cadreAuxAncresEtZonesForge(ctx context.Context, r *Rendu, opts OptionsCuiss
 // indexForge construit l'index des tags : le module des objets Forge d'abord (les `food` et
 // leurs `rtgo`), puis le canevas et les globaux.
 func indexForge(opts OptionsCuissonForge) (*ModuleIndex, *himodule.Module, error) {
-	principal := filepath.Join(opts.RacineDeploy, "any", "globals", "forge", "forge_objects-rtx-new.module")
+	principal := CheminDefinitionsForge(opts.RacineDeploy)
 	chemins := []string{principal}
-	if p := filepath.Join(opts.RacineDeploy, "pc", "globals", "forge", "forge_objects-rtx-new.module"); existeFichier(p) {
+	if p := CheminGeometrieForge(opts.RacineDeploy); existeFichier(p) {
 		chemins = append(chemins, p)
 	}
 	if opts.CheminModuleCanevas != "" && existeFichier(opts.CheminModuleCanevas) {
@@ -476,7 +476,7 @@ func indexForge(opts OptionsCuissonForge) (*ModuleIndex, *himodule.Module, error
 func poseObjetsForge(ctx context.Context, r *Rendu, b *BilanCuisson,
 	idx *ModuleIndex, forge *himodule.Module, opts OptionsCuissonForge, zJeu float64) {
 	minceurs := map[uint32]float64{}
-	modeleDuType := modeleParType(ctx, opts.Objets, idx, forge)
+	modeleDuType := ModeleParType(ctx, opts.Objets, idx, forge)
 	assets := map[uint32]*RuntimeGeoAsset{}
 	// DIAGNOSTIC DES TYPES ETENDUS. Le « gribouillis » d Isolation ne cede ni a l ecretage ni
 	// au bornage : il vit A HAUTEUR DE SOL. Reste une cause possible — un TYPE d objet dont le
@@ -499,10 +499,10 @@ func poseObjetsForge(ctx context.Context, r *Rendu, b *BilanCuisson,
 			b.ObjetsFilaires++
 			continue
 		}
-		a, deja := assets[m.id]
+		a, deja := assets[m.ID]
 		if !deja {
-			a = ouvreAsset(ctx, idx, m.id, m.groupe)
-			assets[m.id] = a
+			a = OuvreAsset(ctx, idx, m.ID, m.Groupe)
+			assets[m.ID] = a
 		}
 		if a == nil {
 			b.ObjetsSansModele++
@@ -540,37 +540,37 @@ func poseObjetsForge(ctx context.Context, r *Rendu, b *BilanCuisson,
 // pose (cf. MinceurDuModele). La mesure est mise en cache par modele dans `minceurs` — elle coute
 // une ouverture d'asset. Un minceurMin nul ou negatif desarme le filtre. Extrait de
 // poseObjetsForge, a l'identique.
-func modeleTropFilaire(ctx context.Context, idx *ModuleIndex, m refModele,
+func modeleTropFilaire(ctx context.Context, idx *ModuleIndex, m RefModele,
 	minceurs map[uint32]float64, minceurMin float64) bool {
 	if minceurMin <= 0 {
 		return false
 	}
-	mn, connue := minceurs[m.id]
+	mn, connue := minceurs[m.ID]
 	if !connue {
-		if a := ouvreAsset(ctx, idx, m.id, m.groupe); a != nil {
+		if a := OuvreAsset(ctx, idx, m.ID, m.Groupe); a != nil {
 			mn, _ = MinceurDuModele(a)
 		}
-		minceurs[m.id] = mn
+		minceurs[m.ID] = mn
 	}
 	return mn > 0 && mn < minceurMin
 }
 
-// refModele designe le tag de geometrie d'un type d'objet : son GlobalID et son groupe —
+// RefModele designe le tag de geometrie d'un type d'objet : son GlobalID et son groupe —
 // `rtgo` (lecture directe) ou `mode` (render_model, lot B), qui ne s'ouvrent pas pareil.
-type refModele struct {
-	id     uint32
-	groupe string
+type RefModele struct {
+	ID     uint32
+	Groupe string
 }
 
-// modeleParType etablit, une fois par type d'objet, le tag de geometrie de son modele : la
+// ModeleParType etablit, une fois par type d'objet, le tag de geometrie de son modele : la
 // ref `rtgo` directe du `food` d'abord, le saut `bloc`/`scen`/`mach` -> `hlmt` sinon.
-func modeleParType(ctx context.Context, objets []mapvar.Object,
-	idx *ModuleIndex, forge *himodule.Module) map[int32]refModele {
+func ModeleParType(ctx context.Context, objets []mapvar.Object,
+	idx *ModuleIndex, forge *himodule.Module) map[int32]RefModele {
 	foodParID := map[uint32]himodule.File{}
 	for _, f := range forge.Files("food") {
 		foodParID[f.GlobalID] = f
 	}
-	out := map[int32]refModele{}
+	out := map[int32]RefModele{}
 	vus := map[int32]bool{}
 	for _, o := range objets {
 		if vus[o.TypeID] {
@@ -586,8 +586,8 @@ func modeleParType(ctx context.Context, objets []mapvar.Object,
 			slog.DebugContext(ctx, "tag food illisible", "typeID", o.TypeID, "err", err)
 			continue
 		}
-		if refs := refsInlineDuGroupe(tag, idx, GroupeRtgo); len(refs) > 0 {
-			out[o.TypeID] = refModele{id: refs[0], groupe: GroupeRtgo}
+		if refs := RefsInlineDuGroupe(tag, idx, GroupeRtgo); len(refs) > 0 {
+			out[o.TypeID] = RefModele{ID: refs[0], Groupe: GroupeRtgo}
 			continue
 		}
 		if m, ok := modeleParSaut(ctx, idx, tag); ok {
@@ -603,53 +603,56 @@ const (
 	GroupeMode = "mode"
 )
 
+// GroupeBloc : le groupe des objets de decor deplacables (crate), le plus courant des objets Forge.
+const GroupeBloc = "bloc"
+
 // groupesSautForge : les groupes de definition d'objet Forge SANS ref rtgo directe dans leur
 // `food`, dans l'ordre de frequence mesure sur Vagabond — 963 objets via `bloc`, 173 via
 // `scen`, 9 via `mach` (sonde F1CouvertureRtgo, 2026-08-10).
-var groupesSautForge = []string{"bloc", "scen", "mach"}
+var groupesSautForge = []string{GroupeBloc, "scen", "mach"}
 
 // modeleParSaut resout le modele d'un `food` sans ref rtgo directe : la definition d'objet
 // passe par un tag `bloc`/`scen`/`mach`, qui reference son modele `hlmt`, lequel porte la
 // geometrie — un `rtgo`, ou un `mode` (mesure 2026-08-13 : les 125 hlmt du saut de Vagabond
 // ne referencent QUE des `mode`). Meme mecanique a chaque maillon — le scan des octets
 // contre l'index, la methode qui a ferme F1 (`sonde_forge_saut_research_test.go`).
-func modeleParSaut(ctx context.Context, idx *ModuleIndex, tagFood []byte) (refModele, bool) {
+func modeleParSaut(ctx context.Context, idx *ModuleIndex, tagFood []byte) (RefModele, bool) {
 	for _, groupe := range groupesSautForge {
-		for _, hObjet := range refsInlineDuGroupe(tagFood, idx, groupe) {
+		for _, hObjet := range RefsInlineDuGroupe(tagFood, idx, groupe) {
 			objet, err := idx.Extract(hObjet)
 			if err != nil {
 				slog.DebugContext(ctx, "tag de saut illisible", "groupe", groupe, "id", hObjet, "err", err)
 				continue
 			}
-			if m, ok := modeleDuHlmt(ctx, idx, objet); ok {
+			if m, ok := ModeleDuHlmt(ctx, idx, objet); ok {
 				return m, true
 			}
 		}
 	}
-	return refModele{}, false
+	return RefModele{}, false
 }
 
-// modeleDuHlmt rend la premiere ref de geometrie (`rtgo`, sinon `mode`) portee par les
+// ModeleDuHlmt rend la premiere ref de geometrie (`rtgo`, sinon `mode`) portee par les
 // modeles `hlmt` d'un tag d'objet.
-func modeleDuHlmt(ctx context.Context, idx *ModuleIndex, objet []byte) (refModele, bool) {
-	for _, hModele := range refsInlineDuGroupe(objet, idx, GroupeHlmt) {
+func ModeleDuHlmt(ctx context.Context, idx *ModuleIndex, objet []byte) (RefModele, bool) {
+	for _, hModele := range RefsInlineDuGroupe(objet, idx, GroupeHlmt) {
 		hlmt, err := idx.Extract(hModele)
 		if err != nil {
 			slog.DebugContext(ctx, "tag hlmt illisible", "id", hModele, "err", err)
 			continue
 		}
-		if refs := refsInlineDuGroupe(hlmt, idx, GroupeRtgo); len(refs) > 0 {
-			return refModele{id: refs[0], groupe: GroupeRtgo}, true
+		if refs := RefsInlineDuGroupe(hlmt, idx, GroupeRtgo); len(refs) > 0 {
+			return RefModele{ID: refs[0], Groupe: GroupeRtgo}, true
 		}
-		if refs := refsInlineDuGroupe(hlmt, idx, GroupeMode); len(refs) > 0 {
-			return refModele{id: refs[0], groupe: GroupeMode}, true
+		if refs := RefsInlineDuGroupe(hlmt, idx, GroupeMode); len(refs) > 0 {
+			return RefModele{ID: refs[0], Groupe: GroupeMode}, true
 		}
 	}
-	return refModele{}, false
+	return RefModele{}, false
 }
 
-// refsInlineDuGroupe rend les GlobalID du groupe donne references dans les octets d'un tag.
-func refsInlineDuGroupe(tag []byte, idx *ModuleIndex, groupe string) []uint32 {
+// RefsInlineDuGroupe rend les GlobalID du groupe donne references dans les octets d'un tag.
+func RefsInlineDuGroupe(tag []byte, idx *ModuleIndex, groupe string) []uint32 {
 	return RefsInline(tag, func(h uint32) bool {
 		g, _, ok := idx.Lookup(h)
 		return ok && g == groupe

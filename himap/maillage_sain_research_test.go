@@ -48,7 +48,7 @@ func TestMaillageSainDesObjetsForge(t *testing.T) {
 	if err != nil {
 		t.Skipf("index Forge indisponible : %v", err)
 	}
-	modeles := modeleParType(t.Context(), objets, idx, forge)
+	modeles := ModeleParType(t.Context(), objets, idx, forge)
 
 	type ligne struct {
 		typeID  int32
@@ -58,11 +58,11 @@ func TestMaillageSainDesObjetsForge(t *testing.T) {
 	var l []ligne
 	vus := map[uint32]bool{}
 	for typeID, m := range modeles {
-		if vus[m.id] {
+		if vus[m.ID] {
 			continue
 		}
-		vus[m.id] = true
-		a := ouvreAsset(t.Context(), idx, m.id, m.groupe)
+		vus[m.ID] = true
+		a := OuvreAsset(t.Context(), idx, m.ID, m.Groupe)
 		if a == nil {
 			continue
 		}
@@ -125,7 +125,7 @@ func TestModelesFilairesDesObjetsForge(t *testing.T) {
 	if err != nil {
 		t.Skipf("index Forge indisponible : %v", err)
 	}
-	modeles := modeleParType(t.Context(), v.Objects, idx, forge)
+	modeles := ModeleParType(t.Context(), v.Objects, idx, forge)
 	compte := map[int32]int{}
 	for _, o := range v.Objects {
 		compte[o.TypeID]++
@@ -138,7 +138,7 @@ func TestModelesFilairesDesObjetsForge(t *testing.T) {
 	}
 	var l []ligne
 	for typeID, m := range modeles {
-		a := ouvreAsset(t.Context(), idx, m.id, m.groupe)
+		a := OuvreAsset(t.Context(), idx, m.ID, m.Groupe)
 		if a == nil {
 			continue
 		}

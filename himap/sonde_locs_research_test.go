@@ -237,22 +237,22 @@ func TestStructureTagLocs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("extraire : %v", err)
 	}
-	ti, err := meilleurTagInfo(brut)
+	ti, err := MeilleurTagInfo(brut)
 	if err != nil {
 		t.Logf("struct-table illisible (%v) — on reste sur le balayage brut", err)
 		return
 	}
 	t.Logf("locs : %d octets, headerSize=%d deps=%d dataBlocks=%d structs=%d",
 		len(brut), ti.headerSize, ti.deps, ti.dataBlocks, ti.structs)
-	ri, err := ti.rootBlockIndex()
+	ri, err := ti.RootBlockIndex()
 	if err != nil {
 		t.Logf("root block : %v", err)
 		return
 	}
-	abs, size := ti.blockAbs(ri)
+	abs, size := ti.BlockAbs(ri)
 	t.Logf("root block #%d : abs=0x%X taille=%d", ri, abs, size)
-	for _, l := range liensBlocs(ti) {
-		t.Logf("  bloc %d -> %d @ owner+0x%X : count=%d", l.owner, l.target, l.fieldOff, compteChamp(ti, l))
+	for _, l := range LiensBlocs(ti) {
+		t.Logf("  bloc %d -> %d @ owner+0x%X : count=%d", l.Owner, l.Target, l.FieldOff, CompteChamp(ti, l))
 	}
 }
 
@@ -345,17 +345,17 @@ func vocabulaireLocsExact(t *testing.T) (map[uint32]bool, int) {
 	if err != nil {
 		t.Fatalf("extraire : %v", err)
 	}
-	ti, err := meilleurTagInfo(brut)
+	ti, err := MeilleurTagInfo(brut)
 	if err != nil {
 		t.Fatalf("struct-table : %v", err)
 	}
-	liens := liensBlocs(ti)
+	liens := LiensBlocs(ti)
 	if len(liens) == 0 {
 		t.Fatal("aucun TagBlock")
 	}
 	l := liens[0]
-	n := compteChamp(ti, l)
-	abs, size := ti.blockAbs(l.target)
+	n := CompteChamp(ti, l)
+	abs, size := ti.BlockAbs(l.Target)
 	stride := 0
 	if n > 0 {
 		stride = size / n

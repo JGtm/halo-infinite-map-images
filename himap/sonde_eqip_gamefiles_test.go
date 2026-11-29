@@ -74,11 +74,11 @@ func balayeEqip(t *testing.T, root string) map[uint32]eqipInfo {
 
 // lisEqip rend les dependances d'un tag `eqip` et les mots de son bloc racine.
 func lisEqip(raw []byte) (eqipInfo, bool) {
-	ti, err := meilleurTagInfo(raw)
+	ti, err := MeilleurTagInfo(raw)
 	if err != nil {
 		return eqipInfo{}, false
 	}
-	rootIdx, err := ti.rootBlockIndex()
+	rootIdx, err := ti.RootBlockIndex()
 	if err != nil {
 		return eqipInfo{}, false
 	}
@@ -99,7 +99,7 @@ func lisEqip(raw []byte) (eqipInfo, bool) {
 		}
 	}
 	sort.Strings(info.deps)
-	abs, size := ti.blockAbs(rootIdx)
+	abs, size := ti.BlockAbs(rootIdx)
 	info.mots = map[int]uint32{}
 	for o := 0; o+4 <= size && abs+o+4 <= len(raw); o += 4 {
 		info.mots[o] = binary.LittleEndian.Uint32(raw[abs+o:])
@@ -216,7 +216,7 @@ func TestSondeGlpa(t *testing.T) {
 				t.Logf("%s 0x%08x illisible : %v", grp, f.GlobalID, err)
 				continue
 			}
-			ti, err := meilleurTagInfo(raw)
+			ti, err := MeilleurTagInfo(raw)
 			if err != nil {
 				t.Logf("%s 0x%08x : en-tete non reconnu : %v", grp, f.GlobalID, err)
 				continue
@@ -233,7 +233,7 @@ func TestSondeGlpa(t *testing.T) {
 			// kill feed, ETAT_DE_L_ART_KILLWEAPON 7ter.48) : le rang vient de l'ADRESSE de
 			// la reference dans le bloc. On rend donc la position de chaque reference.
 			for i := 0; i < ti.dataBlocks; i++ {
-				abs, size := ti.blockAbs(i)
+				abs, size := ti.BlockAbs(i)
 				for o := 0; o+28 <= size && abs+o+28 <= len(raw); o += 4 {
 					if fourCCBE(raw, abs+o+sofdRefGroup) != "eqip" {
 						continue
