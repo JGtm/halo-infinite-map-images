@@ -68,8 +68,9 @@ func TestRecoupeFinaleDeadlock(t *testing.T) {
 			}
 		}
 	}
-	// Mesure du 2026-11-14 : 407 176 cellules d eau retirees sur 425 172 posees.
-	const eauRetiree, matiereFinale, eauRestante = 407176, 0, 17996
+	// Mesure du 2026-11-14 : 407 176 cellules d eau retirees sur 425 172 posees. Mesure du 2026-11-29 (v1.5.0,
+	// un rtgo dequantifie entre la boite du tag) : meme eau retiree, 18 986 restantes au lieu de 17 996.
+	const eauRetiree, matiereFinale, eauRestante = 407176, 0, 18986
 	if b.Navmesh.EauRetiree != eauRetiree || b.Navmesh.CellulesFinales != matiereFinale || b.CellulesEau != eauRestante {
 		t.Errorf("eau retiree %d, matiere retiree %d, eau restante %d ; attendu %d, %d et %d",
 			b.Navmesh.EauRetiree, b.Navmesh.CellulesFinales, b.CellulesEau, eauRetiree, matiereFinale, eauRestante)

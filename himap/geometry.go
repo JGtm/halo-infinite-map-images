@@ -4,7 +4,7 @@
 //
 //	rtgo -> Sections (60 o par maillage) -> LOD render data (148 o) -> index de tampons
 //	     -> descripteurs (80 o pour les sommets, 72 o pour les indices)
-//	     -> octets dans le BLOB DE RESSOURCES -> dequantification par les bornes du maillage
+//	     -> octets dans le BLOB DE RESSOURCES -> dequantification par la boite de quantification du tag
 //
 // LA CORRECTION QUI COMPTE (handoff §2.1). Les sommets sont des `u16` BRUTS, jamais des
 // `i16 + 32768`. Ecart aux bornes mesure : 5,8 mm avec la bonne lecture contre 84 mm avec
@@ -35,10 +35,15 @@ const (
 
 // Offsets des bornes dans un enregistrement `Per Mesh Data` (144 o).
 //
-// Les bornes sont PAR MAILLAGE, pas uniques par tag. Le doute etait explicite (§3.2 du
-// handoff : Reclaimer place un `BoundingBoxes` unique de 84 octets) et il est tranche par
-// la mesure — c'est la lecture par maillage qui rend un ecart aux bornes sous le
-// centimetre, cf. TestGeometryDequantification.
+// Ces bornes sont la boite SERREE d'un maillage (BornesRendu), pas la plage de sa
+// quantification : les positions et les coordonnees de texture de tous les maillages d'un rtgo
+// se quantifient entre la boite unique du tag (premier `BoundingBoxBlock`, champ racine 104,
+// comme Reclaimer). Un maillage plus petit que cette boite n'occupe qu'une partie des 16 bits ;
+// le dequantifier entre ses propres bornes l'etirerait et le decalerait vers un coin de sa boite.
+// Preuve (mesure de la v1.5.0, 7 cartes natives, 6 603 maillages) : decodes entre la boite du tag,
+// 97,6 % des maillages retombent sur leurs bornes propres a 1 % de la diagonale, ce que ne fait
+// pas la lecture par maillage (51,3 %) ; et l'emprise monde des sommets decodes coincide avec la
+// boite que l'instance declare dans le sbsp, que ni l'une ni l'autre lecture ne lit.
 const (
 	meshOffBoundsMin = 0x44
 	meshOffBoundsMax = 0x50
@@ -209,22 +214,29 @@ func (a *RuntimeGeoAsset) lods(meshIndex int) []lodEntry {
 	return out
 }
 
-// bounds rend les bornes de dequantification d'un maillage : par maillage sur un rtgo,
-// uniques au modele sur un mode (BoundingBoxBlock, paires min/max entrelacees).
+// bounds rend les bornes de dequantification d'un maillage : la boite de quantification du
+// tag (premier BoundingBoxBlock, paires min/max entrelacees), commune a tous ses maillages,
+// rtgo comme mode.
 func (a *RuntimeGeoAsset) bounds(meshIndex int) (mn, mx [3]float64, ok bool) {
-	if meshIndex < 0 || meshIndex >= a.geo.MeshCount {
+	off := a.geo.BoundsAbs + bboxOffBounds
+	if meshIndex < 0 || meshIndex >= a.geo.MeshCount || a.geo.BoundsAbs < 0 || off+24 > len(a.info.tag) {
 		return mn, mx, false
 	}
+	for i := 0; i < 3; i++ {
+		mn[i] = float64(math.Float32frombits(binary.LittleEndian.Uint32(a.info.tag[off+i*8:])))
+		mx[i] = float64(math.Float32frombits(binary.LittleEndian.Uint32(a.info.tag[off+4+i*8:])))
+	}
+	return mn, mx, bornesValides(mn, mx)
+}
+
+// BornesRendu rend la boite serree d'un maillage en repere local : ses bornes `Per Mesh Data`
+// sur un rtgo, la boite du modele sur un mode (qui n'en porte pas par maillage).
+func (a *RuntimeGeoAsset) BornesRendu(meshIndex int) (mn, mx [3]float64, ok bool) {
 	if a.geo.PerMeshAbs < 0 {
-		off := a.geo.BoundsAbs + bboxOffBounds
-		if a.geo.BoundsAbs < 0 || off+24 > len(a.info.tag) {
-			return mn, mx, false
-		}
-		for i := 0; i < 3; i++ {
-			mn[i] = float64(math.Float32frombits(binary.LittleEndian.Uint32(a.info.tag[off+i*8:])))
-			mx[i] = float64(math.Float32frombits(binary.LittleEndian.Uint32(a.info.tag[off+4+i*8:])))
-		}
-		return mn, mx, bornesValides(mn, mx)
+		return a.bounds(meshIndex)
+	}
+	if meshIndex < 0 || meshIndex >= a.geo.MeshCount {
+		return mn, mx, false
 	}
 	off := a.geo.PerMeshAbs + meshIndex*perMeshStride
 	if off+perMeshStride > len(a.info.tag) {
@@ -302,7 +314,9 @@ func (a *RuntimeGeoAsset) chooseLOD(meshIndex int) (lodEntry, bool) {
 // Blob rend le blob de ressources (lecture seule, pour les temoins).
 func (a *RuntimeGeoAsset) Blob() []byte { return a.blob }
 
-// Bounds rend les bornes de dequantification d'un maillage.
+// Bounds rend les bornes de dequantification d'un maillage : la boite de quantification du tag,
+// la meme pour tous ses maillages (rtgo comme mode). Depuis la v1.5.0 un rtgo ne rend plus ici
+// les bornes propres du maillage : ce sont celles de BornesRendu.
 func (a *RuntimeGeoAsset) Bounds(meshIndex int) (mn, mx [3]float64, ok bool) {
 	return a.bounds(meshIndex)
 }
