@@ -172,7 +172,7 @@ func ReadModuleInstances(modulePath string) ([]BSPInstances, error) {
 		if firstErr != nil {
 			return nil, firstErr
 		}
-		return nil, fmt.Errorf("%w in %s", ErrAucunTagSbsp, modulePath)
+		return nil, fmt.Errorf("%w dans %s", ErrAucunTagSbsp, modulePath)
 	}
 	return out, nil
 }

@@ -149,11 +149,19 @@ func NouvelAsset(tag, blob []byte, decode func(TagInfo) (RuntimeGeo, error), gro
 		a.indexDescs = a.findDescTable(indexDescStride, decodeIndexDesc)
 		return a, nil
 	}
-	if premiere == nil {
-		return nil, fmt.Errorf("himap: tag %s illisible", groupe)
-	}
-	return nil, fmt.Errorf("himap: tag %s illisible : %w", groupe, premiere)
+	return nil, erreurTagIllisible{groupe: groupe, cause: premiere}
 }
+
+// erreurTagIllisible est l'erreur de NouvelAsset : son texte est celui d'avant la v1.5.0, la raison du
+// premier candidat (ErrSansSections par exemple) se retrouve par errors.Is et errors.As.
+type erreurTagIllisible struct {
+	groupe string
+	cause  error
+}
+
+func (e erreurTagIllisible) Error() string { return fmt.Sprintf("himap: tag %s illisible", e.groupe) }
+
+func (e erreurTagIllisible) Unwrap() error { return e.cause }
 
 // findDescTable retient le data-block qui est un tableau COHERENT de descripteurs.
 //

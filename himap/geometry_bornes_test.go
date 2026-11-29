@@ -2,6 +2,7 @@ package himap
 
 import (
 	"encoding/binary"
+	"errors"
 	"math"
 	"testing"
 )
@@ -79,5 +80,18 @@ func TestBornesInvalidesRefusees(t *testing.T) {
 	a.geo.BoundsAbs = -1
 	if _, _, ok := a.Bounds(0); ok {
 		t.Fatal("tag sans boite lu quand meme")
+	}
+}
+
+// TestErreurTagIllisibleGardeSonTexte : le texte de l'erreur de NouvelAsset est celui d'avant la v1.5.0 ;
+// la raison du premier candidat se retrouve par errors.Is.
+func TestErreurTagIllisibleGardeSonTexte(t *testing.T) {
+	_, err := NouvelAsset([]byte{1, 2, 3}, nil, nil, GroupeMode)
+	if err == nil || err.Error() != "himap: tag mode illisible" {
+		t.Fatalf("erreur = %v", err)
+	}
+	e := erreurTagIllisible{groupe: GroupeMode, cause: ErrSansSections}
+	if !errors.Is(e, ErrSansSections) || e.Error() != "himap: tag mode illisible" {
+		t.Fatalf("erreur = %v", e)
 	}
 }
