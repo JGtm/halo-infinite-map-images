@@ -586,7 +586,7 @@ func ModeleParType(ctx context.Context, objets []mapvar.Object,
 			slog.DebugContext(ctx, "tag food illisible", "typeID", o.TypeID, "err", err)
 			continue
 		}
-		if refs := RefsInlineDuGroupe(tag, idx, GroupeRtgo); len(refs) > 0 {
+		if refs := RefsTypeesDuGroupe(tag, idx, GroupeRtgo); len(refs) > 0 {
 			out[o.TypeID] = RefModele{ID: refs[0], Groupe: GroupeRtgo}
 			continue
 		}
@@ -616,9 +616,11 @@ var groupesSautForge = []string{GroupeBloc, "scen", "mach"}
 // geometrie — un `rtgo`, ou un `mode` (mesure 2026-08-13 : les 125 hlmt du saut de Vagabond
 // ne referencent QUE des `mode`). Meme mecanique a chaque maillon — le scan des octets
 // contre l'index, la methode qui a ferme F1 (`sonde_forge_saut_research_test.go`).
+// Les references du `food` se lisent typees (RefsTypeesDuGroupe) : le fourCC du groupe doit suivre le
+// GlobalID, sans quoi un entier de propriete passerait pour une reference.
 func modeleParSaut(ctx context.Context, idx *ModuleIndex, tagFood []byte) (RefModele, bool) {
 	for _, groupe := range groupesSautForge {
-		for _, hObjet := range RefsInlineDuGroupe(tagFood, idx, groupe) {
+		for _, hObjet := range RefsTypeesDuGroupe(tagFood, idx, groupe) {
 			objet, err := idx.Extract(hObjet)
 			if err != nil {
 				slog.DebugContext(ctx, "tag de saut illisible", "groupe", groupe, "id", hObjet, "err", err)
