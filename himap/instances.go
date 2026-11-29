@@ -77,9 +77,6 @@ type Instance struct {
 	// MeshRef est le champ `Runtime geo mesh reference` brut (0x1C octets). Son layout
 	// interne est INCONNU : il n'est utilisé que comme clé opaque d'identité de mesh.
 	MeshRef [insSizeMeshRef]byte `json:"-"`
-	// Materiaux : les GlobalID des tags `mat ` de l'instance, dans l'ordre du bloc. Vide quand
-	// le bloc l'est ; un rang hors liste se lit alors comme « materiau inconnu ».
-	Materiaux []uint32 `json:"materials,omitempty"`
 }
 
 // MeshKey identifie le mesh source d'une instance (référence de tag opaque + index).
@@ -135,6 +132,11 @@ type BSPInstances struct {
 	Instances  []Instance `json:"instances"`
 	// GlobalID : le GlobalID du tag sbsp, la cle de sa structure dans le scenario du niveau.
 	GlobalID uint32 `json:"global_id"`
+	// Materiaux : les GlobalID des tags `mat ` de chaque instance, dans l'ordre de son bloc, indexes comme
+	// Instances (Materiaux[i] est celui de Instances[i]). nil quand aucune instance n'en porte ; un rang
+	// de PartMaillage hors de la liste se lit comme « materiau inconnu ». Ils vivent ici et non dans
+	// Instance, qui reste comparable.
+	Materiaux [][]uint32 `json:"materials,omitempty"`
 }
 
 // ReadModuleInstances ouvre un .module et renvoie, pour chaque tag sbsp, ses bornes
@@ -221,11 +223,15 @@ func instancesFromTagInfo(ti TagInfo) (BSPInstances, error) {
 	sousBlocs := ti.SousBlocsParOffset(target)
 	res.Instances = make([]Instance, 0, n)
 	for i := 0; i < n; i++ {
-		in := decodeInstance(ti.tag, abs+i*instanceStride, i)
+		res.Instances = append(res.Instances, decodeInstance(ti.tag, abs+i*instanceStride, i))
 		if cible, ok := sousBlocs[i*instanceStride+insOffMateriaux]; ok {
-			in.Materiaux = ti.MateriauxInstance(cible)
+			if l := ti.MateriauxInstance(cible); len(l) > 0 {
+				if res.Materiaux == nil {
+					res.Materiaux = make([][]uint32, n)
+				}
+				res.Materiaux[i] = l
+			}
 		}
-		res.Instances = append(res.Instances, in)
 	}
 	return res, nil
 }

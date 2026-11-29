@@ -58,7 +58,7 @@ Also, through files-reader v1.3.0: the entries of the `_hd1` companion of a modu
 no background changes for that reason alone. The fingerprints of `academy_weapon_drills` and `fo05_desert` in
 `TestEmpreinteLecteurDeModules` change accordingly (`chasm` does not).
 
-The JSON of `BSPInstances` gains `global_id`, and the JSON of `Instance` gains `materials` (omitted when empty).
+The JSON of `BSPInstances` gains `global_id` and `materials` (omitted when no instance has any; `materials[i]` is the list of `instances[i]`). `Instance` is unchanged and stays comparable.
 
 **Not changed on purpose.** `InstanceForge` still places objects at scale 1. The `.mvar` carries a scale per axis
 (`Object.Scale`, files-reader v1.3.0) and applying it alone was measured on six Forge maps against their
@@ -77,7 +77,7 @@ left to the caller that reproduces that chain. No option was added for it.
   `LitUVs`, `NJeuxUV`, `MeshAvecNormales`, `DescripteurTampon`, `Tag`, `Geo`, `VertexDescs`, `IndexDescs`, `Remplace`,
   `OctetsSection`, `HorsPasseVisible`, `BornesRendu`, `BufferDesc`, `NouvelAsset`, `OuvreAsset`,
   `ModeGeoFromTagInfo`, `PremiereBoite`, `ErrSansSections`, `QuatVersRot`; fields `Mesh.Parts`, `Mesh.UV`,
-  `Mesh.Normales`, `Instance.Materiaux`, `BSPInstances.GlobalID`, `Noeud.InvAxes`, `Noeud.InvPos`.
+  `Mesh.Normales`, `BSPInstances.Materiaux`, `BSPInstances.GlobalID`, `Noeud.InvAxes`, `Noeud.InvPos`.
 - Textures: `LitBitmap`, `LitBitmapImages`, `LitCoucheBitmap`, `LitEnteteBitmap`, `EnteteBitmap`,
   `ProfondeurBitmap`, `Texture`, `GroupeBitmap`, `ErrFormatBitmap`, and the `bitmapdecode` package (`Lookup`,
   `Format`, `Layout`).

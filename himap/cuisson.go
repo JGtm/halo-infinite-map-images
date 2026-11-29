@@ -428,7 +428,7 @@ func OuvreBSP(b *BilanCuisson, opts OptionsCuisson, chemins []string) (*ModuleIn
 // Rend le nombre d'instances dessinees et le nombre ecartees comme decor.
 func PeupleRendu(ctx context.Context, r *Rendu, idx *ModuleIndex, bsp BSPInstances) (int, int) {
 	dessinees, decor := 0, 0
-	ParcourtInstances(ctx, idx, bsp, func(m *Mesh, in Instance, estDecor, _ bool) {
+	ParcourtInstances(ctx, idx, bsp, func(m *Mesh, in Instance, _ []uint32, estDecor, _ bool) {
 		if estDecor {
 			decor++
 			return
@@ -442,11 +442,12 @@ func PeupleRendu(ctx context.Context, r *Rendu, idx *ModuleIndex, bsp BSPInstanc
 // ParcourtInstances visite chaque instance VISIBLE d'un bsp avec son maillage decode (repere
 // local). Sont sautes : les instances supprimees en edition, les projecteurs d'ombre, celles
 // dont le tag n'est pas un `rtgo` lisible. `estDecor` signale le decor grossier
-// (`EstDecorGrossier`) : le rendu vu du dessus l'ecarte, un consommateur 3D peut le garder.
+// (`EstDecorGrossier`) : le rendu vu du dessus l'ecarte, un consommateur 3D peut le garder. `materiaux` est
+// la liste de materiaux de l'instance (BSPInstances.Materiaux), nil quand elle n'en porte pas.
 func ParcourtInstances(ctx context.Context, idx *ModuleIndex, bsp BSPInstances,
-	visite func(m *Mesh, in Instance, estDecor, horsPasseVisible bool)) {
+	visite func(m *Mesh, in Instance, materiaux []uint32, estDecor, horsPasseVisible bool)) {
 	assets := map[uint32]*RuntimeGeoAsset{}
-	for _, in := range bsp.Instances {
+	for i, in := range bsp.Instances {
 		// Reclaimer ECARTE les projecteurs d'ombre (`MeshIsCustomShadowCaster`) : leur
 		// maillage est un volume de projection, pas de la geometrie visible.
 		if in.QuickDeleted() || in.ProjecteurOmbre() {
@@ -468,7 +469,11 @@ func ParcourtInstances(ctx context.Context, idx *ModuleIndex, bsp BSPInstances,
 		if m == nil {
 			continue
 		}
-		visite(m, in, EstDecorGrossier(m, in, AireMaxTriangleJouable), a.HorsPasseVisible(in.MeshIndex))
+		var mats []uint32
+		if i < len(bsp.Materiaux) {
+			mats = bsp.Materiaux[i]
+		}
+		visite(m, in, mats, EstDecorGrossier(m, in, AireMaxTriangleJouable), a.HorsPasseVisible(in.MeshIndex))
 	}
 }
 

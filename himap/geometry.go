@@ -94,7 +94,7 @@ type Mesh struct {
 }
 
 // PartMaillage : les triangles [Debut, Debut+Compte) de Mesh.Triangles, dessines avec le
-// materiau de rang Materiau dans Instance.Materiaux.
+// materiau de rang Materiau dans la liste de l'instance (BSPInstances.Materiaux).
 type PartMaillage struct {
 	Materiau int
 	Debut    int

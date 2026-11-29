@@ -307,12 +307,11 @@ copying them. They read; they decide nothing about a map.
   the format table of the engine (BCn, BC6H, the 16-bit and float formats), the 256-byte row pitch of the
   levels stored in a resource, and the tone mapping of the HDR formats to 8 bits. It depends on
   [`github.com/woozymasta/bcn`](https://github.com/woozymasta/bcn) (MIT, pure Go).
-- **Scenario and Forge.** `ParcourtInstances` visits the visible instances of a structure with their decoded
-  mesh, `OuvreBSP` opens the index and the structures of a module, `RuntimeGeoAsset.HorsPasseVisible` says whether
+- **Scenario and Forge.** `ParcourtInstances` visits the visible instances of a structure with their decoded  mesh and material list, `OuvreBSP` opens the index and the structures of a module, `RuntimeGeoAsset.HorsPasseVisible` says whether
   the game draws a mesh on screen, `ModuleIndex.Entree` gives the module and entry of a GlobalID,
   `RefsTypeesDuGroupe` reads the references of a Forge object definition as references (below), `ModeleParType`,
   `ModeleDuHlmt` and `ModeleParHlmtRecursif` resolve the model of an object, and `JumeauAny`,
-  `CheminGeometrieForge` and `CheminDefinitionsForge` locate modules. `Instance.Materiaux`,
+  `CheminGeometrieForge` and `CheminDefinitionsForge` locate modules. `BSPInstances.Materiaux`,
   `BSPInstances.GlobalID` and `Noeud.InvAxes` and `InvPos` are new fields.
 
 ### Output changes in v1.5.0
@@ -342,7 +341,7 @@ Two fixes change what the renderer produces; nothing else does.
   lose the box. At most about a hundred small boxes disappear per Forge map (82 maps out of 94 are touched);
   `ObjetsDessines` goes down and `ObjetsSansModele` up by as much.
 
-The JSON of `BSPInstances` and `Instance` gains `global_id` (and `materials` when an instance has some). With
+The JSON of `BSPInstances` gains `global_id` (and `materials` when an instance has some). With
 files-reader v1.3.0 the entries of the `_hd1` companion of a module are read instead of failing (see its notes):
 the fingerprints of `academy_weapon_drills` and `fo05_desert` in `TestEmpreinteLecteurDeModules` change for that
 reason, and no map background does.
