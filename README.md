@@ -307,7 +307,7 @@ copying them. They read; they decide nothing about a map.
   the format table of the engine (BCn, BC6H, the 16-bit and float formats), the 256-byte row pitch of the
   levels stored in a resource, and the tone mapping of the HDR formats to 8 bits. It depends on
   [`github.com/woozymasta/bcn`](https://github.com/woozymasta/bcn) (MIT, pure Go).
-- **Scenario and Forge.** `ParcourtInstances` visits the visible instances of a structure with their decoded  mesh and material list, `OuvreBSP` opens the index and the structures of a module, `RuntimeGeoAsset.HorsPasseVisible` says whether
+- **Scenario and Forge.** `ParcourtInstances` visits the visible instances of a structure with their decoded mesh and material list, `OuvreBSP` opens the index and the structures of a module, `RuntimeGeoAsset.HorsPasseVisible` says whether
   the game draws a mesh on screen, `ModuleIndex.Entree` gives the module and entry of a GlobalID,
   `RefsTypeesDuGroupe` reads the references of a Forge object definition as references (below), `ModeleParType`,
   `ModeleDuHlmt` and `ModeleParHlmtRecursif` resolve the model of an object, and `JumeauAny`,
