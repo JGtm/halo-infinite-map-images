@@ -1,0 +1,88 @@
+# Changelog
+
+Versions follow semantic versioning from v1.0.0: a breaking change means a new major version. The notes
+of each version are also published with its GitHub release; this file starts at v1.5.0.
+
+## v1.5.0
+
+Requires `github.com/JGtm/halo-infinite-files-reader` v1.3.0. New dependency: `github.com/woozymasta/bcn`
+v0.7.0 (MIT, pure Go).
+
+The tag, model, texture and bitmap readers that a program reading other tag groups needs are exported. They come
+from the work of llampwall (installation-08), who needed them for a 3D export built on this module. No existing
+symbol is removed and no signature changes.
+
+### Output changes
+
+Two fixes change what the renderer produces. Every other change is an addition.
+
+1. **The meshes of a `rtgo` are dequantized between the box of the tag, not between their own bounds.**
+   - What changed. v1.4.0 and before stretched each mesh between its `Per Mesh Data` bounds, which are the tight
+     box of the mesh. The game quantizes every mesh of a `rtgo` between the first `BoundingBoxBlock` of the tag; a
+     mesh smaller than that box was enlarged and shifted towards a corner of its box.
+   - Evidence. On seven native maps (6 603 meshes), decoded between the box of the tag 97.6 % of the meshes fall
+     back on their own bounds within 1 % of the diagonal, against 51.3 % for the old reading. The world extent of
+     the decoded vertices matches the box each instance declares in the structure (which neither reading uses to
+     decode): instances more than a quarter of the diagonal off, 4.6 % before and 0.0 % after on Ridgeline's own
+     module (`TestGlobauxBienResolus`).
+   - Effect on the output. The **Rendu** and **Relief** backgrounds of every native map change, and the Forge
+     maps whose objects have a `rtgo` model change less. Ridgeline and Fragmentation, cooked in memory with v1.4.0
+     and with v1.5.0 and compared: frame, calibration (origin, scale, size) and clip frame identical; 9.98 % and
+     10.89 % of the pixels of the published frame differ; the instances drawn and set aside as scenery move
+     (Ridgeline: 5 102 and 859 before, 4 861 and 1 100 after). The **Plan** background and the wall plan do not read
+     these meshes and do not change. `BilanCuisson.Dessinees` and `EcarteesDecor` change with the render.
+   - Relief figures that moved. On Recharge, the share of the relief taken from the mesh goes from 13.6 % to
+     12.8 %, the raw length of the steps from 1 181.8 to 1 096.0 units and the junctions from 920 to 730; on
+     Deadlock, the water left after the final clip goes from 17 996 to 18 986 cells (the water removed is the same).
+     The expected values of `TestReliefRecharge`, `TestTraitsRecharge` and `TestRecoupeFinaleDeadlock` were updated
+     with that justification.
+   - API. `RuntimeGeoAsset.Bounds` stays and returns the box of the tag for a `rtgo`, as it already did for a
+     `mode` (it returned the bounds of the mesh for a `rtgo`). `RuntimeGeoAsset.BornesRendu` returns the tight
+     bounds of a mesh. `RuntimeGeo.BoundsAbs` is now set for a `rtgo` (it was -1). A `rtgo` with no
+     `BoundingBoxBlock` is unreadable (none among the 5 521 opened on the seven maps measured).
+   - To do on your side. Re-cook the Rendu and Relief backgrounds of the native and Forge maps; a relief computed
+     from a cooking of v1.4.0 against a frame cooked with v1.5.0 is stale.
+2. **The references of a Forge object definition are read as references.**
+   - What changed. A `food` took any 4-byte word equal to the GlobalID of a known tag for a reference. The value 121
+     of the property records of four generator types (weapon, grenade and equipment pads) is the GlobalID of a
+     114-triangle box of the globals: each of those pads drew that box. A reference now also needs the fourCC of
+     its group 12 bytes after the GlobalID (`RefsTypeesDuGroupe`).
+   - Evidence. On the 4 235 definitions of the Forge module: 4 116 resolve the same model, 115 none, four types lose
+     the box, none changes model.
+   - Effect on the output. 82 Forge maps out of 94 lose at most about a hundred boxes of 6 x 4 pixels (2 629
+     objects out of 462 949); `BilanCuisson.ObjetsDessines` goes down and `ObjetsSansModele` up by as much. The frame
+     does not move unless one of those boxes was alone on the edge of the matter, which is unlikely.
+
+Also, through files-reader v1.3.0: the entries of the `_hd1` companion of a module are read instead of failing
+(`ResourceBlob` of a tag with a resource in `_hd1` succeeds). On the maps measured the geometry read is the same, so
+no background changes for that reason alone. The fingerprints of `academy_weapon_drills` and `fo05_desert` in
+`TestEmpreinteLecteurDeModules` change accordingly (`chasm` does not).
+
+The JSON of `BSPInstances` gains `global_id`, and the JSON of `Instance` gains `materials` (omitted when empty).
+
+**Not changed on purpose.** `InstanceForge` still places objects at scale 1. The `.mvar` carries a scale per axis
+(`Object.Scale`, files-reader v1.3.0) and applying it alone was measured on six Forge maps against their
+navigation mesh: three improve, two worsen, one is unchanged. The game does not apply it alone (it picks the
+representation of the object, recentres the model on its origin and treats telescopic objects apart), so it is
+left to the caller that reproduces that chain. No option was added for it.
+
+### Added
+
+- Tag reader: `TagInfo` (opaque, read through `Octets`, `TailleEntete`, `NbBlocs`, `NbStructs`, `NbDeps`,
+  `NbRefsDonnees`, `PosTableBlocs`, `PosTableStructs`, `BlockAbs`, `BlockAbsSection`, `EstBlocRessource`,
+  `SubBlockTarget`, `SousBlocsParOffset`, `RootBlockIndex`, `RootBlockRefs`, `MateriauxInstance`), `MeilleurTagInfo`,
+  `TagCandidates`, `LienBloc`, `LiensBlocs`, `CompteChamp`, `RefsInlineDuGroupe`, `RefsTypeesDuGroupe`,
+  `DependancesDuGroupe`.
+- Models: `RuntimeGeoAsset.Lods`, `ChooseLOD`, `LodEntry`, `LitTriangles`, `LitParts`, `PartMaillage`, `LitUV`,
+  `LitUVs`, `NJeuxUV`, `MeshAvecNormales`, `DescripteurTampon`, `Tag`, `Geo`, `VertexDescs`, `IndexDescs`, `Remplace`,
+  `OctetsSection`, `HorsPasseVisible`, `BornesRendu`, `BufferDesc`, `NouvelAsset`, `OuvreAsset`,
+  `ModeGeoFromTagInfo`, `PremiereBoite`, `ErrSansSections`, `QuatVersRot`; fields `Mesh.Parts`, `Mesh.UV`,
+  `Mesh.Normales`, `Instance.Materiaux`, `BSPInstances.GlobalID`, `Noeud.InvAxes`, `Noeud.InvPos`.
+- Textures: `LitBitmap`, `LitBitmapImages`, `LitCoucheBitmap`, `LitEnteteBitmap`, `EnteteBitmap`,
+  `ProfondeurBitmap`, `Texture`, `GroupeBitmap`, `ErrFormatBitmap`, and the `bitmapdecode` package (`Lookup`,
+  `Format`, `Layout`).
+- Scenario and Forge: `ParcourtInstances`, `OuvreBSP`, `ModuleIndex.Entree`, `ModeleParType`, `ModeleDuHlmt`,
+  `ModeleParHlmtRecursif`, `RefModele`, `RefsVehicule`, `JumeauAny`, `CheminGeometrieForge`,
+  `CheminDefinitionsForge`, `GroupeBloc`.
+
+The numbers of the tag format (record sizes, field offsets) are not exported.
