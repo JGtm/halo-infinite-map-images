@@ -140,6 +140,17 @@ func ExampleCalculeRelief() {
 	log.Printf("%.1f %% of the zone takes its height from the mesh, %d pixels of the frame lie outside the cooked grid",
 		100*rel.Bilan.PartMaillage, rel.Bilan.HorsGrille)
 
+	// The floors first, then the lines: the stair treads and the walls of covered passages read the floors.
+	if err := rel.CalculeSols(ctx, maillage, garde); err != nil {
+		log.Fatal(err)
+	}
+	traits, err := rel.CalculeTraits(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("%d steps, %d stair treads, %d walls of covered passages",
+		traits.Ruptures.Polylignes, traits.Contremarches.Polylignes, traits.Dessous.Polylignes)
+
 	// rel.Image is lossless-encoded (PNG or WebP) as is; rel.Donnees is the JSON.
 	out, err := os.Create("bazaar.relief.png")
 	if err != nil {

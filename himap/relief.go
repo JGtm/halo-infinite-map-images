@@ -10,8 +10,9 @@ package himap
 //   - des DONNEES `<cle>.relief.json` (voir DonneesRelief) : le calage auquel l'image a ete
 //     projetee, les bornes de hauteur, les etages, les sols du maillage et les traits.
 //
-// Les principes (hauteur par pixel, ombrage, courbes de niveau, coupe par etage) et les seuils de
-// depart viennent de OpenSpartan Cartographer (Den, licence MIT) ; l'algorithme est ecrit ici.
+// Les principes (hauteur par pixel, ombrage, courbes de niveau, coupe par etage, contremarches et murs
+// des passages couverts) et les seuils de depart viennent de OpenSpartan Cartographer (Den, licence
+// MIT) ; l'algorithme est ecrit ici.
 //
 // CE FICHIER porte les types, les seuils et l'enchainement de CalculeRelief. Le detail vit dans
 // relief_projection.go (le rendu lu dans le cadre publie), relief_sols_maillage.go (les sols du
@@ -157,6 +158,12 @@ type TraitsRelief struct {
 	Courbes [][]int `json:"contours"`
 	// Liseres : anneaux fermes du bord de la zone, sans repeter le premier point.
 	Liseres [][]int `json:"outline"`
+	// Contremarches : les marches d'un escalier que le maillage lisse en rampe (relief_traits_passages.go).
+	// Facultative a la lecture : un relief cuit avant la v1.6.0 ne la porte pas, elle se lit vide.
+	Contremarches [][]int `json:"treads"`
+	// Dessous : les murs des sols bas que le dessus couvre (tunnels, dessous de pont). Facultative a la
+	// lecture, comme Contremarches.
+	Dessous [][]int `json:"under"`
 }
 
 // DonneesRelief est le contenu de `<cle>.relief.json` (schemaVersion 1). Les cles sont celles du
@@ -165,7 +172,8 @@ type TraitsRelief struct {
 //   - CalculeRelief : SchemaVersion, Calibration, Height, Floors.Tolerance, Floors.PartMaillage,
 //     Degradations ;
 //   - l'item des sols (A.3) : Floors.Niveaux, Min, Max, Fusion, Sommets, Faces ;
-//   - l'item des traits (A.2) : Lines.
+//   - l'item des traits (A.2) : Lines ; Lines.Contremarches et Lines.Dessous lisent les sols, et
+//     restent vides si CalculeSols n'a pas tourne avant.
 //
 // Les listes sont toujours non nulles (`[]` et non `null` dans le JSON).
 type DonneesRelief struct {
@@ -189,7 +197,9 @@ func nouvellesDonneesRelief(cal CalageFond) DonneesRelief {
 		Floors: EtagesRelief{
 			Niveaux: []float64{}, Sommets: []int{}, Faces: [][]int{}, Tolerance: ToleranceDessusSol,
 		},
-		Lines:        TraitsRelief{Ruptures: [][]int{}, Courbes: [][]int{}, Liseres: [][]int{}},
+		Lines: TraitsRelief{
+			Ruptures: [][]int{}, Courbes: [][]int{}, Liseres: [][]int{}, Contremarches: [][]int{}, Dessous: [][]int{},
+		},
 		Degradations: []string{},
 	}
 }

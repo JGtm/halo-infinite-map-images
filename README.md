@@ -277,7 +277,24 @@ ring), simplified by Douglas-Peucker within `ToleranceTraits` pixels and written
 first point absolute and the next ones as offsets. No line carries a height: a cut by floor filters them
 by its own mask, pixel by pixel.
 
-The principles of the relief (height per pixel, shading, contour lines, cut by floor) and the starting
+Since v1.6.0 two more families read the floors, so `CalculeSols` must run before `CalculeTraits` (without
+floors they stay empty), and are written the same way:
+
+- `lines.treads` (`Contremarches`): the risers of a staircase. The navigation mesh smooths a staircase into a
+  ramp and its steps jump less than `SeuilRupture`, so no step line shows them. A riser lies between two
+  pixels whose top differs by more than `SeuilContremarche` (and at most `SeuilRupture`), where the floor seen
+  on both sides is a mesh slope of at least `PenteMinContremarche` rising the same way, and where the jump is
+  at least `RapportPalier` times what the slope rises there.
+- `lines.under` (`Dessous`): the walls of a low floor that the top covers (a tunnel, under a bridge, the low
+  storey of a building). A floor is covered where the top is at least `HauteurMinCouvert` above it, in a
+  covered area at least `LargeurMinCouvert` wide; its wall lies where no floor of the neighbouring pixel is
+  within `SeuilRupture` of it. The mouth of a tunnel, where the floor goes on in the open, is no wall.
+
+Both keys are optional for a reader: a relief cooked before v1.6.0 lacks them and reads as empty;
+`schemaVersion` stays 1.
+
+The principles of the relief (height per pixel, shading, contour lines, cut by floor, stair treads and walls
+of covered passages) and the starting
 thresholds follow OpenSpartan Cartographer (Den, MIT license); the algorithm is written here, no code of
 the original is copied.
 
@@ -329,6 +346,10 @@ copying them. They read; they decide nothing about a map.
   more (The Pit: 28.3 to 99.8 %). The **Rendu** and **Relief** backgrounds of every Forge map change; the Plan,
   the frame and the calibration do not move on the three maps compared. Settings tuned on the scale-1 drawing
   (excluded types) should be checked again.
+- **The relief data gain two families of lines.** `lines.treads` (stair risers) and `lines.under` (walls of
+  covered passages), computed from the floors by `CalculeTraits` once `CalculeSols` has run; see the relief
+  section. The other families, the image and `schemaVersion` (1) do not change. On Recharge: 40 risers
+  (40 u) and 66 walls of covered passages (183 u), for 382 more points in the file.
 
 ### Output changes in v1.5.0
 

@@ -17,16 +17,22 @@ package himap
 // pasDeRupture rend, par pixel p, si l'arete vers son voisin de droite (pasH) et vers celui du dessous
 // (pasV) est un pas de rupture.
 func (g *grilleTraits) pasDeRupture() (pasH, pasV []bool) {
+	return g.pasOu(g.estUnPas)
+}
+
+// pasOu rend, par pixel p, si l'arete vers son voisin de droite (pasH) et vers celui du dessous (pasV)
+// verifie `estUnPas`.
+func (g *grilleTraits) pasOu(estUnPas func(p, q int) bool) (pasH, pasV []bool) {
 	n := g.w * g.h
 	pasH, pasV = make([]bool, n), make([]bool, n)
 	for j := 0; j < g.h; j++ {
 		for i := 0; i < g.w; i++ {
 			p := j*g.w + i
 			if i+1 < g.w {
-				pasH[p] = g.estUnPas(p, p+1)
+				pasH[p] = estUnPas(p, p+1)
 			}
 			if j+1 < g.h {
-				pasV[p] = g.estUnPas(p, p+g.w)
+				pasV[p] = estUnPas(p, p+g.w)
 			}
 		}
 	}
@@ -47,7 +53,13 @@ func (g *grilleTraits) ecartDeRupture(p, q int) bool {
 // ruptures rend la trace des ruptures et les identifiants des noeuds de jonction (centres de cellule a
 // trois pas ou plus), croissants.
 func (g *grilleTraits) ruptures() (trace, []int64) {
-	pasH, pasV := g.pasDeRupture()
+	return g.traceDesPas(g.pasDeRupture())
+}
+
+// traceDesPas pose sur le treillis les pas `pasH` (vers le voisin de droite) et `pasV` (vers celui du
+// dessous) : la trace et les identifiants des noeuds de jonction, croissants. Les ruptures, les
+// contremarches et les murs des passages couverts sont des pas du meme treillis.
+func (g *grilleTraits) traceDesPas(pasH, pasV []bool) (trace, []int64) {
 	w := g.w
 	centre := int64(2 * w * g.h)
 	var segs []segment

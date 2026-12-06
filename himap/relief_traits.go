@@ -13,6 +13,9 @@ package himap
 //     rupture (sans quoi le lissage double chaque mur de courbes) (relief_traits_courbes.go) ;
 //   - le LISERE : le bord de la zone gardee, en anneaux fermes (relief_traits_lisere.go).
 //
+// Deux familles de plus lisent les sols du maillage (Floors, que CalculeSols remplit) : les
+// CONTREMARCHES des escaliers et les MURS DES PASSAGES COUVERTS (relief_traits_passages.go).
+//
 // Chaque famille est un graphe de segments dont les noeuds ont un identifiant entier, partage par
 // construction entre deux cellules voisines : le chainage (relief_traits_graphe.go) parcourt les noeuds
 // par identifiant croissant, jamais une map, et la sortie est la meme a l'octet d'une execution a
@@ -87,6 +90,9 @@ type FamilleTraits struct {
 // BilanTraits est ce que CalculeTraits a mesure : de quoi journaliser une carte et tenir les tests.
 type BilanTraits struct {
 	Ruptures, Courbes, Liseres FamilleTraits
+	// Contremarches et Dessous : les familles tirees des sols (relief_traits_passages.go), vides sans
+	// sols.
+	Contremarches, Dessous FamilleTraits
 	// Jonctions : cellules ou trois pas ou plus sont des ruptures (avant miettes) ; JonctionsGardees :
 	// celles dont la composante survit aux miettes.
 	Jonctions, JonctionsGardees int
@@ -102,9 +108,11 @@ type grilleTraits struct {
 	zone  []bool
 }
 
-// CalculeTraits calcule les traits du relief (ruptures, courbes de niveau, lisere) et remplit
-// rel.Donnees.Lines. Il se lance apres CalculeRelief, sur le relief que celui-ci a rendu ; il lit la
-// hauteur quantifiee, la hauteur connue et rel.Zone, et ne change rien d'autre. Polylignes en dixiemes
+// CalculeTraits calcule les traits du relief (ruptures, courbes de niveau, lisere, contremarches, murs
+// des passages couverts) et remplit rel.Donnees.Lines. Il se lance apres CalculeRelief, sur le relief
+// que celui-ci a rendu, et apres CalculeSols pour les contremarches et les murs des passages couverts
+// (sans sols, ces deux familles restent vides) ; il lit la hauteur quantifiee, la hauteur connue,
+// rel.Zone et rel.Donnees.Floors, et ne change rien d'autre. Polylignes en dixiemes
 // de pixel du cadre publie, premier couple absolu puis ecarts (TraitsRelief) ; une chaine fermee de
 // rupture ou de courbe se termine sur son premier point, un anneau du lisere ne le repete pas.
 // Deterministe : meme relief, meme sortie a l'octet.
@@ -119,13 +127,36 @@ func (rel *Relief) CalculeTraits(ctx context.Context) (BilanTraits, error) {
 	rel.Donnees.Lines.Ruptures, b.JonctionsGardees = g.traitsDeRupture(ruptures, jonctions, &b.Ruptures)
 	rel.Donnees.Lines.Courbes = g.traitsDeCourbe(g.courbes(), &b.Courbes)
 	rel.Donnees.Lines.Liseres = g.traitsDeLisere(g.lisere(), &b.Liseres)
+	pile := rel.solsDesPixels()
+	rel.Donnees.Lines.Contremarches = g.traitsDePas(g.contremarches(pile), LongueurMinContremarche, &b.Contremarches)
+	rel.Donnees.Lines.Dessous = g.traitsDePas(g.dessous(pile), LongueurMinDessous, &b.Dessous)
 	slog.InfoContext(ctx, "traits du relief calcules",
 		"ruptures", b.Ruptures.Polylignes, "ruptures_points", b.Ruptures.Points,
 		"ruptures_longueur_brute", b.Ruptures.LongueurBrute, "ruptures_longueur", b.Ruptures.Longueur,
 		"jonctions", b.Jonctions, "jonctions_gardees", b.JonctionsGardees,
 		"courbes", b.Courbes.Polylignes, "courbes_points", b.Courbes.Points, "courbes_longueur", b.Courbes.Longueur,
-		"lisere", b.Liseres.Polylignes, "lisere_points", b.Liseres.Points, "lisere_miettes", b.Liseres.Miettes)
+		"lisere", b.Liseres.Polylignes, "lisere_points", b.Liseres.Points, "lisere_miettes", b.Liseres.Miettes,
+		"contremarches", b.Contremarches.Polylignes, "contremarches_longueur", b.Contremarches.Longueur,
+		"dessous", b.Dessous.Polylignes, "dessous_longueur", b.Dessous.Longueur, "sols_lus", pile != nil)
 	return b, nil
+}
+
+// traitsDePas chaine une famille de pas (contremarches, murs des passages couverts), ote les
+// composantes connexes de moins de `longueurMin` u, simplifie et encode.
+func (g *grilleTraits) traitsDePas(t trace, longueurMin float64, f *FamilleTraits) [][]int {
+	gr := construitGraphe(t)
+	chaines := gr.chaines()
+	g.mesureBrute(gr, len(chaines), f)
+	composante, longueurs := gr.composantes(g.mpp)
+	gardees := make([]chaine, 0, len(chaines))
+	for _, c := range chaines {
+		if longueurs[composante[c.noeuds[0]]] < longueurMin {
+			f.Miettes++
+			continue
+		}
+		gardees = append(gardees, c)
+	}
+	return g.ecrit(gr, gardees, true, f)
 }
 
 // grilleDesTraits rassemble les entrees des traits, et refuse un relief que CalculeRelief n'a pas rendu.

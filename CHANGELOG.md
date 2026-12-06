@@ -50,9 +50,29 @@ of each version are also published with its GitHub release; this file starts at 
    - To do on your side. Settings tuned on the scale-1 drawing (types excluded from the drawing, area of interest)
      should be checked again: the most extended types are not the same.
 
+3. **The relief data gain the stair risers and the walls of covered passages.**
+   - What changed. `CalculeTraits` fills two more families of `lines`, written like the others (tenths of a
+     pixel of the published frame, first point absolute, then offsets): `treads`, the risers of a staircase
+     that the navigation mesh smooths into a ramp, and `under`, the walls of a low floor that the top covers
+     (a tunnel, under a bridge). Both read the floors, so they need `CalculeSols` to run before; without floors
+     they are empty. `schemaVersion` stays 1; a reader takes a missing key as empty, so the reliefs already
+     published stay valid. The idea comes from OpenSpartan Cartographer (Den, MIT licence), which draws
+     these lines; its generator is not public, the computation is written here.
+   - Evidence. On synthetic meshes: a corridor under a bridge gives its two walls under the bridge only, not
+     its mouths; a 0.8 u overhang gives none; a staircase on a mesh ramp gives one riser per step and no step
+     line; a smooth ramp and a curb on a flat floor give no riser. On Recharge: 40 risers (40 u) on its
+     staircases and 66 walls of covered passages (183 u); the file gains 382 points.
+   - Effect on the output. Two keys more in `lines`; nothing else in the data or the image changes.
+   - To do on your side. Call `CalculeSols` before `CalculeTraits` (the order `CalculeRelief`, `CalculeSols`,
+     `CalculeTraits`), cook the reliefs again to get the new lines, and draw them for the floor shown.
+
 ### Added
 
 - `BilanCuisson.ObjetsOutilsEditeur`.
+- `TraitsRelief.Contremarches` (`lines.treads`) and `TraitsRelief.Dessous` (`lines.under`);
+  `BilanTraits.Contremarches` and `BilanTraits.Dessous`.
+- Thresholds: `SeuilContremarche`, `PenteMinContremarche`, `RapportPalier`, `LongueurMinContremarche`,
+  `HauteurMinCouvert`, `LargeurMinCouvert`, `LongueurMinDessous`.
 
 ## v1.5.0
 
