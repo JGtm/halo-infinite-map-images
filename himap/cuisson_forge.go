@@ -9,7 +9,8 @@
 //
 //	objet .mvar --type_id--> tag `food` (GlobalID, forge_objects-rtx-new.module)
 //	           --refs inline--> tags `rtgo` (les MEMES maillages que la chaine sbsp)
-//	           --Pos/Up/Forward--> repere monde (Left = Up x Forward, base orthonormee)
+//	           --Pos/Up/Forward/Scale--> repere monde (Left = Up x Forward, base orthonormee,
+//	                                     pivot du modele et telescopage : pose_forge.go)
 //
 // CE QUI FONDE CHAQUE MAILLON, mesure et non suppose :
 //   - type_id -> food : 467/468 type_id de Vagabond se resolvent ;
@@ -18,9 +19,10 @@
 //     couvrant 3 558 des 4 697 objets (75,7 %). Les 93 restants passent par `bloc`/`scen`/`mach`
 //     (963/173/9 objets) : le SAUT `bloc`/`scen`/`mach` -> `hlmt` -> `rtgo` les resout (lot B,
 //     2026-08-13, mesure : `sonde_forge_saut_research_test.go`) ;
-//   - echelle : AUCUNE dans le `.mvar` de Vagabond. MESURE, pas suppose — le champ objet [6]
-//     n'existe pas et [9] est une struct VIDE sur 4 709/4 709 objets. Le piege de l'echelle
-//     d'instance sbsp, paye deux jours, a ete verifie ici sur pieces.
+//   - echelle : par axe local, dans le sac de proprietes de l'objet (`#8/23[0]/0`, lue par
+//     `mapvar.Object.Scale`). La plupart des objets en portent une differente de 1. Elle ne
+//     s'applique pas seule : le modele se pose sur le pivot de l'objet, et un objet telescopique
+//     etire les dimensions de reference de son type (pose_forge.go, telescopage_forge.go).
 //
 // CE QUE CETTE CHAINE NE FAIT PAS, et c'est assume : elle ne rend pas la TOILE du canevas sous
 // les objets (`fo08_wetland`), et n'applique ni frontiere de mort ni eau — les cartes Forge
@@ -508,6 +510,14 @@ func poseObjetsForge(ctx context.Context, r *Rendu, b *BilanCuisson,
 	etendues := map[int32]float64{}
 	comptes := map[int32]int{}
 	defer func() { journaliseTypesEtendus(ctx, b, etendues, comptes) }()
+	// La pose de chaque type (pivot du modele, telescopage) se resout une fois, a son premier objet
+	// pose (pose_forge.go).
+	poseur := nouveauPoseurForge(ctx, idx, forge, opts.Objets, assets)
+	telescopiques := 0
+	defer func() {
+		slog.InfoContext(ctx, "mapfond: pose des objets Forge", "carte", b.Module,
+			"types", len(poseur.poses), "pivotsSupposes", poseur.pivotsSupposes, "objetsTelescopiques", telescopiques)
+	}()
 	for i, o := range opts.Objets {
 		if _, mort := TypesVolumesDeMort[o.TypeID]; mort {
 			b.VolumesDeMort++
@@ -543,7 +553,10 @@ func poseObjetsForge(ctx context.Context, r *Rendu, b *BilanCuisson,
 			b.ObjetsAuPlafond++
 			continue
 		}
-		in := InstanceForge(o)
+		in := poseur.pose(o.TypeID, m, a).instance(o)
+		if o.ModeForge == mapvar.ModeForgeTelescopique {
+			telescopiques++
+		}
 		r.TypeCourant = o.TypeID
 		r.ObjetCourant = int32(i) + 1 // zero = aucune instance
 		if _, vu := etendues[o.TypeID]; !vu {
@@ -704,7 +717,12 @@ func RefsInline(tag []byte, retient func(uint32) bool) []uint32 {
 }
 
 // InstanceForge construit l'instance de pose d'un objet `.mvar` : base orthonormee
-// Forward/Left/Up avec Left = Up x Forward, echelle unitaire (mesuree ABSENTE du format).
+// Forward/Left/Up avec Left = Up x Forward, et l'echelle stockee de l'objet par axe local (avant,
+// gauche, haut ; `Object.Scale`), 1 sur chaque axe quand l'objet n'en porte pas.
+//
+// Elle pose le modele autour de sa propre origine et prend l'echelle telle qu'elle est stockee. La
+// cuisson y ajoute le pivot du modele et l'echelle d'un objet telescopique (pose_forge.go) ; jusqu'a
+// la v1.5.0, elle posait tout objet a l'echelle 1.
 func InstanceForge(o mapvar.Object) Instance {
 	f := normalise([3]float64{o.Forward.X, o.Forward.Y, o.Forward.Z})
 	u := normalise([3]float64{o.Up.X, o.Up.Y, o.Up.Z})
@@ -713,8 +731,12 @@ func InstanceForge(o mapvar.Object) Instance {
 		u[2]*f[0] - u[0]*f[2],
 		u[0]*f[1] - u[1]*f[0],
 	}
+	echelle := [3]float64{1, 1, 1}
+	if s := o.Scale; s != nil {
+		echelle = [3]float64{s.X, s.Y, s.Z}
+	}
 	return Instance{
-		Scale:    [3]float64{1, 1, 1},
+		Scale:    echelle,
 		Position: [3]float64{o.Pos.X, o.Pos.Y, o.Pos.Z},
 		Forward:  f,
 		Left:     l,

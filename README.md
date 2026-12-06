@@ -322,6 +322,13 @@ copying them. They read; they decide nothing about a map.
   bounding to the death volumes (`RogneAuxVolumesDeMort`) is refused, with a degradation, when its box leaves an
   anchor outside: a death volume can bound a local hazard of a few metres. On the five maps measured that ask for
   the bounding, the frame and the three images do not change.
+- **Forge objects are drawn at their scale.** `InstanceForge` applies `Object.Scale` per local axis. The Forge
+  cooking also puts the pivot of a `rtgo` model back where the object's own `mode` has it, and draws a telescopic
+  object at the size its type takes from the stored scale (rules measured by llampwall, installation-08). On eight
+  Forge maps, the share of the navigation mesh covered by an object surface goes up on every map, to 87.6 % or
+  more (The Pit: 28.3 to 99.8 %). The **Rendu** and **Relief** backgrounds of every Forge map change; the Plan,
+  the frame and the calibration do not move on the three maps compared. Settings tuned on the scale-1 drawing
+  (excluded types) should be checked again.
 
 ### Output changes in v1.5.0
 
@@ -356,7 +363,7 @@ the fingerprints of `academy_weapon_drills` and `fo05_desert` in `TestEmpreinteL
 reason, and no map background does.
 
 The scale of the Forge objects (the `.mvar` carries one per axis, `Object.Scale` in files-reader v1.3.0) is *not*
-applied: `InstanceForge` still places objects at scale 1. Measured on six Forge maps against their navigation mesh
+applied in v1.5.0 (it is from v1.6.0, above): `InstanceForge` still places objects at scale 1. Measured on six Forge maps against their navigation mesh
 it improves three, worsens two and leaves one, because the game does not apply it alone (it picks the
 representation, recentres the model on its origin and treats telescopic objects apart).
 

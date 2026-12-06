@@ -27,6 +27,29 @@ of each version are also published with its GitHub release; this file starts at 
    - To do on your side. A map whose bounding is refused or impossible gains nothing from the setting and can
      drop it.
 
+2. **Forge objects are drawn at their scale.**
+   - What changed. v1.5.0 placed every Forge object at scale 1 and left `Object.Scale` unread. `InstanceForge`
+     now applies the stored scale, per local axis (1 when the object has none). The Forge cooking goes further,
+     because the game does not apply the scale alone: the `rtgo` drawn in place of an object is recentred on its
+     own origin, so its vertices are shifted back to the pivot of the object's own `mode` before scaling; and a
+     telescopic object (`ModeForge` 3) scales the reference dimensions of its type, not its model, stays at 1 on
+     the axes where all the sizes of its type have the same extent, and stretches around the centre of its box
+     where the reference resizes the model. These rules were measured and written by llampwall
+     (installation-08), and taken and adapted here.
+   - Evidence. Share of the triangles of the navigation mesh that have an object surface within 0.3 unit above or
+     below them, on eight Forge maps, at scale 1 (v1.5.0) and with this version: Outlook 41.9 to 87.6 %, Urban
+     Raid 53.0 to 93.8 %, Guardian 83.3 to 100 %, Corpo 78.0 to 100 %, Dynasty 93.5 to 99.1 %, Megapolis 77.2 to
+     100 %, Isolation 98.8 to 99.9 %, The Pit 28.3 to 99.8 %. The stored scale alone (no pivot, no telescoping)
+     worsens four of them.
+   - Effect on the output. The **Rendu** and **Relief** backgrounds of every Forge map change (on three maps
+     compared, 21 to 51 % of the render pixels and 23 to 54 % of the relief pixels); the **Plan** background, the
+     frame and the calibration did not move on them. The objects that were drawn too small or out of place no
+     longer scatter strokes over the map; objects that were drawn too small now cover what is under them, roofs
+     included. The cooking log counts the telescopic objects and the types whose pivot is assumed (no own
+     `mode` with the box of their `rtgo`: their base is put on the position).
+   - To do on your side. Settings tuned on the scale-1 drawing (types excluded from the drawing, area of interest)
+     should be checked again: the most extended types are not the same.
+
 ### Added
 
 - `BilanCuisson.ObjetsOutilsEditeur`.

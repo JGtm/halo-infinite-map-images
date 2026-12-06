@@ -30,6 +30,11 @@ definition, the bounds of a `rtgo`) were written by llampwall in installation-08
 compatible with the licence of this module, from which they were taken and adapted here. The layouts they read
 were measured on the files of the game; where they follow a published description, the code says which.
 
+The placement of a Forge object at its scale in v1.6.0 (the pivot of a `rtgo` model and the size of a
+telescopic object, `himap/pose_forge.go` and `himap/telescopage_forge.go`) follows the rules measured and written
+by llampwall in installation-08 (`internal/mapexport/origine_forge.go` and `telescopage_forge.go`), taken and
+adapted here, with part of their tests.
+
 ## Dependencies
 
 - `github.com/JGtm/halo-infinite-files-reader` (GPL-3.0 through `ooz`, see its `NOTICE.md`).
