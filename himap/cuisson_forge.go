@@ -9,7 +9,8 @@
 //
 //	objet .mvar --type_id--> tag `food` (GlobalID, forge_objects-rtx-new.module)
 //	           --refs inline--> tags `rtgo` (les MEMES maillages que la chaine sbsp)
-//	           --Pos/Up/Forward--> repere monde (Left = Up x Forward, base orthonormee)
+//	           --Pos/Up/Forward/Scale--> repere monde (Left = Up x Forward, base orthonormee,
+//	                                     pivot du modele et telescopage : pose_forge.go)
 //
 // CE QUI FONDE CHAQUE MAILLON, mesure et non suppose :
 //   - type_id -> food : 467/468 type_id de Vagabond se resolvent ;
@@ -18,9 +19,10 @@
 //     couvrant 3 558 des 4 697 objets (75,7 %). Les 93 restants passent par `bloc`/`scen`/`mach`
 //     (963/173/9 objets) : le SAUT `bloc`/`scen`/`mach` -> `hlmt` -> `rtgo` les resout (lot B,
 //     2026-08-13, mesure : `sonde_forge_saut_research_test.go`) ;
-//   - echelle : AUCUNE dans le `.mvar` de Vagabond. MESURE, pas suppose — le champ objet [6]
-//     n'existe pas et [9] est une struct VIDE sur 4 709/4 709 objets. Le piege de l'echelle
-//     d'instance sbsp, paye deux jours, a ete verifie ici sur pieces.
+//   - echelle : par axe local, dans le sac de proprietes de l'objet (`#8/23[0]/0`, lue par
+//     `mapvar.Object.Scale`). La plupart des objets en portent une differente de 1. Elle ne
+//     s'applique pas seule : le modele se pose sur le pivot de l'objet, et un objet telescopique
+//     etire les dimensions de reference de son type (pose_forge.go, telescopage_forge.go).
 //
 // CE QUE CETTE CHAINE NE FAIT PAS, et c'est assume : elle ne rend pas la TOILE du canevas sous
 // les objets (`fo08_wetland`), et n'applique ni frontiere de mort ni eau — les cartes Forge
@@ -44,16 +46,27 @@ import (
 	"github.com/JGtm/halo-infinite-files-reader/mapvar"
 )
 
-// TypesVolumesDeMort : empreinte fonctionnelle des volumes de mort, etablie sur 101 `.mvar`
-// (INVESTIGATION_VOLUMES_MORT_MVAR_2026-08-10.md §2).
+// TypesVolumesDeMort : les identifiants de type des volumes de mort d'une variante Forge, le
+// volume de mort et le volume de mort doux. Leur type d'objet du jeu (`Object.Flags`) vaut 15.
 //
-// Ils sont exclus PAR CONSTRUCTION (ils n'ont aucune ref rtgo) et COMPTES explicitement, pour
-// que l'exclusion soit un fait mesure et non une consequence heureuse.
+// Ils ne sont pas dessines (ils n'ont aucune ref rtgo) et sont COMPTES explicitement, pour que
+// l'exclusion soit un fait mesure et non une consequence heureuse. Leur forme borne la matiere
+// quand une carte le demande (BoiteDesVolumesDeMort).
+//
+// Deux types en sont sortis en v1.6.0 : la sonde de lumiere (-588988541, une par carte, type
+// d'objet du jeu 29) et la coupe de maillage de navigation (176825834, type 28). Ce ne sont pas
+// des volumes de mort, et leur forme elargissait la boite du bornage. Ils restent hors du dessin
+// (typesOutilsEditeur).
 var TypesVolumesDeMort = map[int32]string{
-	-588988541:  "volume de mort principal",
-	176825834:   "plancher de mort",
-	937132837:   "volume de mort sous-sol",
-	-1751270658: "mur de limite",
+	937132837:   "volume de mort",
+	-1751270658: "volume de mort doux",
+}
+
+// typesOutilsEditeur : les objets de l'editeur Forge que le jeu ne dessine pas et qui ont pourtant
+// un modele. Ils sont ecartes du dessin et comptes (BilanCuisson.ObjetsOutilsEditeur).
+var typesOutilsEditeur = map[int32]string{
+	-588988541: "sonde de lumiere",
+	176825834:  "coupe de maillage de navigation",
 }
 
 // ErrSansObjetForge signale un `.mvar` sans objet exploitable.
@@ -302,17 +315,29 @@ func CuitCarteForge(ctx context.Context, opts OptionsCuissonForge) (*Rendu, Bila
 	}
 	appliqueSubstitutionForge(ctx, r, &b, s, opts)
 	finitRenduForge(ctx, r, &b, opts, ContoursDeZones(mapvar.ZonesNommeesForge(opts.Objets)))
-	if b.VolumesDeMort == 0 {
-		b.degrade(ctx, "aucun volume de mort reconnu — l'empreinte des types a peut-etre bouge")
-	}
+	jugeVolumesDeMort(ctx, &b, opts)
 	JugeParLesAncres(r, &b, opts.Ancres)
 	journalisePixelsParType(ctx, r, b, opts.Objets)
 	slog.InfoContext(ctx, "carte Forge cuite", "cle", b.Module,
 		"objets", fmt.Sprintf("%d/%d", b.ObjetsDessines, b.ObjetsForge),
-		"sansModele", b.ObjetsSansModele, "volumesDeMort", b.VolumesDeMort,
+		"sansModele", b.ObjetsSansModele, "volumesDeMort", b.VolumesDeMort, "outilsEditeur", b.ObjetsOutilsEditeur,
 		"couverture", fmt.Sprintf("%.1f%%", 100*b.TauxCouverture), "couverte", b.CarteCouverte,
 		"ancres", fmt.Sprintf("%d/%d", b.AncresAvecSol, b.AncresDansLeCadre))
 	return r, b, nil
+}
+
+// jugeVolumesDeMort note au bilan une carte bornee aux volumes de mort qui n'en a aucun : le
+// bornage ne s'applique pas. Une carte sans volume de mort qui ne demande pas le bornage n'est pas
+// degradee : bien des cartes n'en declarent aucun.
+func jugeVolumesDeMort(ctx context.Context, b *BilanCuisson, opts OptionsCuissonForge) {
+	if b.VolumesDeMort > 0 {
+		return
+	}
+	if opts.RogneAuxVolumesDeMort {
+		b.degrade(ctx, "bornage aux volumes de mort demande, aucun volume de mort reconnu : bornage non applique")
+		return
+	}
+	slog.InfoContext(ctx, "mapfond: aucun volume de mort reconnu", "carte", opts.Cle)
 }
 
 // finitRenduForge joue la fin de la chaine Forge sur un rendu peuple : rognage au maillage, zones
@@ -327,7 +352,7 @@ func finitRenduForge(ctx context.Context, r *Rendu, b *BilanCuisson, opts Option
 	combleTrousForge(ctx, r, b, opts)
 	rogneAltitudesEtPositionsForge(ctx, r, opts)
 	cadreAuxAncresEtZonesForge(ctx, r, opts)
-	borneALaBoite(ctx, r, b, boiteForge(ctx, opts))
+	borneALaBoite(ctx, r, b, boiteForge(ctx, b, opts))
 	appliqueNavmesh(ctx, r, b, opts.Navmesh, etapeFinale)
 }
 
@@ -485,9 +510,16 @@ func poseObjetsForge(ctx context.Context, r *Rendu, b *BilanCuisson,
 	etendues := map[int32]float64{}
 	comptes := map[int32]int{}
 	defer func() { journaliseTypesEtendus(ctx, b, etendues, comptes) }()
+	// La pose de chaque type (pivot du modele, telescopage) se resout une fois, a son premier objet
+	// pose (pose_forge.go).
+	poseur := nouveauPoseurForge(ctx, idx, forge, opts.Objets, assets)
+	telescopiques := 0
+	defer func() {
+		slog.InfoContext(ctx, "mapfond: pose des objets Forge", "carte", b.Module,
+			"types", len(poseur.poses), "pivotsSupposes", poseur.pivotsSupposes, "objetsTelescopiques", telescopiques)
+	}()
 	for i, o := range opts.Objets {
-		if _, mort := TypesVolumesDeMort[o.TypeID]; mort {
-			b.VolumesDeMort++
+		if compteObjetNonDessinable(b, o.TypeID) {
 			continue
 		}
 		m, ok := modeleDuType[o.TypeID]
@@ -516,7 +548,10 @@ func poseObjetsForge(ctx context.Context, r *Rendu, b *BilanCuisson,
 			b.ObjetsAuPlafond++
 			continue
 		}
-		in := InstanceForge(o)
+		in := poseur.pose(o.TypeID, m, a).instance(o)
+		if o.ModeForge == mapvar.ModeForgeTelescopique {
+			telescopiques++
+		}
 		r.TypeCourant = o.TypeID
 		r.ObjetCourant = int32(i) + 1 // zero = aucune instance
 		if _, vu := etendues[o.TypeID]; !vu {
@@ -534,6 +569,20 @@ func poseObjetsForge(ctx context.Context, r *Rendu, b *BilanCuisson,
 		}
 		b.ObjetsDessines++
 	}
+}
+
+// compteObjetNonDessinable dit si un type d'objet n'est jamais dessine (volume de mort ou outil
+// d'editeur) et, dans ce cas, le compte dans le bilan. Extrait de poseObjetsForge, a l'identique.
+func compteObjetNonDessinable(b *BilanCuisson, typeID int32) bool {
+	if _, mort := TypesVolumesDeMort[typeID]; mort {
+		b.VolumesDeMort++
+		return true
+	}
+	if _, outil := typesOutilsEditeur[typeID]; outil {
+		b.ObjetsOutilsEditeur++
+		return true
+	}
+	return false
 }
 
 // modeleTropFilaire dit si le modele d'un type couvre trop peu de son emprise au sol pour etre
@@ -677,7 +726,12 @@ func RefsInline(tag []byte, retient func(uint32) bool) []uint32 {
 }
 
 // InstanceForge construit l'instance de pose d'un objet `.mvar` : base orthonormee
-// Forward/Left/Up avec Left = Up x Forward, echelle unitaire (mesuree ABSENTE du format).
+// Forward/Left/Up avec Left = Up x Forward, et l'echelle stockee de l'objet par axe local (avant,
+// gauche, haut ; `Object.Scale`), 1 sur chaque axe quand l'objet n'en porte pas.
+//
+// Elle pose le modele autour de sa propre origine et prend l'echelle telle qu'elle est stockee. La
+// cuisson y ajoute le pivot du modele et l'echelle d'un objet telescopique (pose_forge.go) ; jusqu'a
+// la v1.5.0, elle posait tout objet a l'echelle 1.
 func InstanceForge(o mapvar.Object) Instance {
 	f := normalise([3]float64{o.Forward.X, o.Forward.Y, o.Forward.Z})
 	u := normalise([3]float64{o.Up.X, o.Up.Y, o.Up.Z})
@@ -686,8 +740,12 @@ func InstanceForge(o mapvar.Object) Instance {
 		u[2]*f[0] - u[0]*f[2],
 		u[0]*f[1] - u[1]*f[0],
 	}
+	echelle := [3]float64{1, 1, 1}
+	if s := o.Scale; s != nil {
+		echelle = [3]float64{s.X, s.Y, s.Z}
+	}
 	return Instance{
-		Scale:    [3]float64{1, 1, 1},
+		Scale:    echelle,
 		Position: [3]float64{o.Pos.X, o.Pos.Y, o.Pos.Z},
 		Forward:  f,
 		Left:     l,
@@ -706,9 +764,8 @@ func existeFichier(p string) bool {
 // POURQUOI. Une carte native se rogne a ses ZONES DE CALLOUT : elles disent ou l'on joue, et
 // c'est le levier qui a sauve Streets, Prism ou Forbidden. Une carte FORGE n'en a aucune — les
 // 22 cartes a callouts sont toutes natives. Son equivalent est ici : les volumes de mort
-// bornent le terrain par l'autre bout, en declarant ou l'on MEURT. Ils sont deja reconnus et
-// comptes par la cuisson (`TypesVolumesDeMort`, empreinte etablie sur 101 `.mvar`), et
-// jusqu'ici seulement pour etre ECARTES du dessin ; leur position n'avait jamais servi.
+// bornent le terrain par l'autre bout, en declarant ou l'on MEURT. Ils sont reconnus et comptes
+// par la cuisson (`TypesVolumesDeMort`), qui les ecarte du dessin.
 //
 // La forme d'un objet donne des DEMI-EXTENTS (shape.go) : l'emprise d'un volume est donc son
 // centre plus ou moins sa demi-largeur. Un volume sans forme est ignore — il ne borne rien.
@@ -750,7 +807,11 @@ func BoiteDesVolumesDeMort(objets []mapvar.Object) (boite [4]float64, n int) {
 
 // boiteForge rend le rectangle monde auquel borner la matiere : celui declare a la main s'il
 // l'est, sinon l'emprise des volumes de mort si on la demande, sinon aucun.
-func boiteForge(ctx context.Context, opts OptionsCuissonForge) [4]float64 {
+//
+// L'emprise des volumes de mort n'est retenue que si elle contient toutes les ancres : un volume
+// de mort borne aussi un danger local (une fosse, un vide de quelques metres), et une boite qui
+// laisse un objectif dehors couperait le jeu. Elle est alors refusee et la carte degradee.
+func boiteForge(ctx context.Context, b *BilanCuisson, opts OptionsCuissonForge) [4]float64 {
 	if opts.BoiteUtile[2] > opts.BoiteUtile[0] && opts.BoiteUtile[3] > opts.BoiteUtile[1] {
 		return opts.BoiteUtile
 	}
@@ -760,7 +821,25 @@ func boiteForge(ctx context.Context, opts OptionsCuissonForge) [4]float64 {
 	boite, n := BoiteDesVolumesDeMort(opts.Objets)
 	slog.InfoContext(ctx, "mapfond: bornage aux volumes de mort", "carte", opts.Cle,
 		"volumes", n, "boite", fmt.Sprintf("[%.1f %.1f %.1f %.1f]", boite[0], boite[1], boite[2], boite[3]))
+	if n == 0 {
+		return [4]float64{}
+	}
+	if dehors := ancresHorsBoite(opts.Ancres, boite); dehors > 0 {
+		b.degrade(ctx, "bornage aux volumes de mort refuse : %d ancre(s) sur %d hors de leur emprise", dehors, len(opts.Ancres))
+		return [4]float64{}
+	}
 	return boite
+}
+
+// ancresHorsBoite compte les ancres dont la position XY tombe hors de `boite` [minX, minY, maxX, maxY].
+func ancresHorsBoite(ancres [][3]float64, boite [4]float64) int {
+	n := 0
+	for _, a := range ancres {
+		if a[0] < boite[0] || a[0] > boite[2] || a[1] < boite[1] || a[1] > boite[3] {
+			n++
+		}
+	}
+	return n
 }
 
 // etendueMondeDe rend le plus grand cote XY, en metres, de l'emprise MONDE du premier

@@ -277,9 +277,83 @@ ring), simplified by Douglas-Peucker within `ToleranceTraits` pixels and written
 first point absolute and the next ones as offsets. No line carries a height: a cut by floor filters them
 by its own mask, pixel by pixel.
 
-The principles of the relief (height per pixel, shading, contour lines, cut by floor) and the starting
+Since v1.6.0 two more families read the floors, so `CalculeSols` must run before `CalculeTraits` (without
+floors they stay empty), and are written the same way:
+
+- `lines.treads` (`Contremarches`): the risers of a staircase. The navigation mesh smooths a staircase into a
+  ramp and its steps jump less than `SeuilRupture`, so no step line shows them. A riser lies between two
+  pixels whose top differs by more than `SeuilContremarche` (and at most `SeuilRupture`), where the floor seen
+  on both sides is a mesh slope of at least `PenteMinContremarche` rising the same way, and where the jump is
+  at least `RapportPalier` times what the slope rises there.
+- `lines.under` (`Dessous`): the walls of a low floor that the top covers (a tunnel, under a bridge, the low
+  storey of a building). A floor is covered where the top is at least `HauteurMinCouvert` above it, in a
+  covered area at least `LargeurMinCouvert` wide; its wall lies where no floor of the neighbouring pixel is
+  within `SeuilRupture` of it. The mouth of a tunnel, where the floor goes on in the open, is no wall.
+
+Both keys are optional for a reader: a relief cooked before v1.6.0 lacks them and reads as empty;
+`schemaVersion` stays 1.
+
+The principles of the relief (height per pixel, shading, contour lines, cut by floor, stair treads and walls
+of covered passages) and the starting
 thresholds follow OpenSpartan Cartographer (Den, MIT license); the algorithm is written here, no code of
 the original is copied.
+
+### Plan per mode family
+
+The plan comes from the navigation mesh alone, so it does not know the objects of the map variant. A variant
+closes passages by mode: a door, a gate, a barrier or a player blocker tagged `<mode>_include` or
+`<mode>_exclude` exists only in the modes its spawn rule allows (`mapvar.Object.SpawnsIn`). On Live Fire the
+heavy door at the back stands in every mode but Infection.
+
+`CalculePlanParMode(ctx, maillage, garde, variante, opts)` says, for each mode family, which faces of the
+common plan (`garde`, the kept faces, nil for all) its closers cut off. A family is a radical of the closer
+tags (`infection`, `ctf`, `firefight`...) or `FamilleAutresModes` (`"other_modes"`), the modes no tag of the
+map names. For each family: the kept faces are sampled on a grid (`PasPlanParMode`, 0.1 m); a sample is
+blocked by a closer whose volume cuts the body of a player standing on it (0.1 to 0.7 m above the floor);
+two floods start from the spawn points active in the family, one blocked by the closers without a mode
+filter, one blocked also by the tagged closers active in the family. A face is removed when the first flood
+reaches it and the second reaches none of its samples. Team blockers are ignored (they close for one team
+only); a closer without a mode filter removes nothing on its own; a floor no walk reaches from the spawn
+points (a jump, a roof) is never removed.
+
+The volume of a closer: a blocker takes the box its name gives (`Player Blocker 16x2x8`, tenths of a metre,
+the first number along the left axis of the object), times the object's scale; a `Scalable` blocker needs
+its reference dimensions (`OptionsPlanParMode.DimensionsDeReference`) and is counted without them. A door,
+a gate or a barrier takes the box of its model at its pivot (`OptionsPlanParMode.BoitesDesModeles`): a gate
+is placed by its hinge, so a box centred on its position would leave half of the doorway open.
+`BoitesDesFermants(ctx, objets, idx, forge)` reads that table from the Forge modules (the same `ModuleIndex`
+and definitions module as the Forge cooking). Without it, a door is a vertical cylinder of radius
+`RayonFermantSansForme` and is counted.
+
+The result, `PlanParMode`:
+
+- `Familles`, the families that differ from the common plan, each a `RetraitFamille`: its name, its removed
+  regions, their area (m2) and their share of the common plan. A region (`RegionRetiree`) lists its faces
+  (indices of the mesh), its outline as wall edges `{x1, y1, x2, y2}` in world metres (the encoding of
+  `PlanDesMurs`), its area, centre and bounds, and its reasons: the tagged closers that bound it
+  (`RaisonRetrait`: object index, type, name, kind, tags, position).
+- `Bilan`, the counts of the map (`BilanPlanParMode`): samples, kept faces, closers by sort (tagged, team,
+  without volume, without model), spawn points off the plan, and one `BilanFamilleMode` per family evaluated
+  with its status (`differente`, `identique`, `refusee`, `sans_apparition`), active closers, spawn points,
+  area cut and removed.
+
+`RetraitFamille.Garde(maillage, garde)` gives the kept faces of the family: `PlanPNG` and `PlanDesMurs` draw
+its plan with it. `RetraitDuRadical(radical)` finds the family of a mode (none: the common plan);
+`FamilleDuRadical` names it. Deciding which radical a played mode uses is the caller's business.
+
+Safeguards. A region under `AireRegionRetireeMin` (1 m2) is ignored and counted. A family that would remove
+more than `PartRetraitMax` (25 %) of the common plan is refused, counted and logged: its plan stays the common
+plan; raise `OptionsPlanParMode.PartMax` to accept it. A family whose spawn points are all off the plan keeps
+the common plan. Fallbacks, with a degradation in `Bilan.Degradation` and no error: no mesh, no variant, no
+closer tagged by mode. A mesh whose faces point to missing vertices is an error, as for `PlanDesMurs`.
+
+Measured on native maps: Live Fire removes 38.7 m2 (4.3 %) outside Infection, behind the heavy door and a
+gate; Streets 55.0 m2 (7.0 %) outside Infection, two alleys; Aquarius, Recharge, Behemoth, Launch Site and
+Bazaar remove nothing (their tagged closers stand off the mesh or cut no passage). The computation takes 0.1
+to 0.6 s per map.
+
+The principle (the plan shows where a player can go in the mode played) follows OpenSpartan Cartographer
+(Den, MIT license); its generator is not public, the computation is written here.
 
 ## Reading game files
 
@@ -314,6 +388,26 @@ copying them. They read; they decide nothing about a map.
   `CheminGeometrieForge` and `CheminDefinitionsForge` locate modules. `BSPInstances.Materiaux`,
   `BSPInstances.GlobalID` and `Noeud.InvAxes` and `InvPos` are new fields.
 
+### Output changes in v1.6.0
+
+- **Two types are no longer death volumes.** `TypesVolumesDeMort` keeps the death volume and the soft death
+  volume (game object type 15). The light probe marker and the navigation mesh cutter left it: they have a model,
+  so they are kept out of the drawing by their own rule and counted in `BilanCuisson.ObjetsOutilsEditeur`. The
+  bounding to the death volumes (`RogneAuxVolumesDeMort`) is refused, with a degradation, when its box leaves an
+  anchor outside: a death volume can bound a local hazard of a few metres. On the five maps measured that ask for
+  the bounding, the frame and the three images do not change.
+- **Forge objects are drawn at their scale.** `InstanceForge` applies `Object.Scale` per local axis. The Forge
+  cooking also puts the pivot of a `rtgo` model back where the object's own `mode` has it, and draws a telescopic
+  object at the size its type takes from the stored scale (rules measured by llampwall, installation-08). On eight
+  Forge maps, the share of the navigation mesh covered by an object surface goes up on every map, to 87.6 % or
+  more (The Pit: 28.3 to 99.8 %). The **Rendu** and **Relief** backgrounds of every Forge map change; the Plan,
+  the frame and the calibration do not move on the three maps compared. Settings tuned on the scale-1 drawing
+  (excluded types) should be checked again.
+- **The relief data gain two families of lines.** `lines.treads` (stair risers) and `lines.under` (walls of
+  covered passages), computed from the floors by `CalculeTraits` once `CalculeSols` has run; see the relief
+  section. The other families, the image and `schemaVersion` (1) do not change. On Recharge: 40 risers
+  (40 u) and 66 walls of covered passages (183 u), for 382 more points in the file.
+
 ### Output changes in v1.5.0
 
 Two fixes change what the renderer produces; nothing else does.
@@ -347,7 +441,7 @@ the fingerprints of `academy_weapon_drills` and `fo05_desert` in `TestEmpreinteL
 reason, and no map background does.
 
 The scale of the Forge objects (the `.mvar` carries one per axis, `Object.Scale` in files-reader v1.3.0) is *not*
-applied: `InstanceForge` still places objects at scale 1. Measured on six Forge maps against their navigation mesh
+applied in v1.5.0 (it is from v1.6.0, above): `InstanceForge` still places objects at scale 1. Measured on six Forge maps against their navigation mesh
 it improves three, worsens two and leaves one, because the game does not apply it alone (it picks the
 representation, recentres the model on its origin and treats telescopic objects apart).
 

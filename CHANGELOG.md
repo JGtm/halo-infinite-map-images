@@ -3,6 +3,90 @@
 Versions follow semantic versioning from v1.0.0: a breaking change means a new major version. The notes
 of each version are also published with its GitHub release; this file starts at v1.5.0.
 
+## v1.6.0 (2026-12-07)
+
+### Output changes
+
+1. **Two types are no longer death volumes.**
+   - What changed. `TypesVolumesDeMort` held four type identifiers. Two of them are not death volumes: the light
+     probe marker (-588988541, one per map, game object type 29) and the navigation mesh cutter (176825834, type
+     28). The table now holds the death volume (937132837) and the soft death volume (-1751270658), both of game
+     object type 15, with corrected labels. The two other types have a model: they are kept out of the drawing
+     by a separate rule and counted in the new field `BilanCuisson.ObjetsOutilsEditeur`.
+   - Bounding to the death volumes (`OptionsCuissonForge.RogneAuxVolumesDeMort`). Without the two types, the box
+     of the death volumes can be a local hazard of a few metres. The box is now refused when an anchor lies
+     outside it, and the map gets a degradation; a map that asks for the bounding and has no death volume gets
+     one too. A box set by hand (`BoiteUtile`) is not checked.
+   - Evidence. On the five maps that ask for the bounding, cooked with v1.5.0 and with this version: frame,
+     calibration and the three images (render, plan, relief) identical to the pixel. Before, the box was made
+     mostly by the cutters and the probe and held the whole map, so it removed nothing. Without the anchor
+     check, it would have kept 0 anchors out of 7 on one map and 9 out of 23 on another.
+   - Effect on the output. `BilanCuisson.VolumesDeMort` goes down by the probes and cutters of the map
+     (1 to 6 on the maps measured); `BilanCuisson.Degradations` gains one entry on a map that asks for the
+     bounding and cannot apply it. The drawing does not change.
+   - To do on your side. A map whose bounding is refused or impossible gains nothing from the setting and can
+     drop it.
+
+2. **Forge objects are drawn at their scale.**
+   - What changed. v1.5.0 placed every Forge object at scale 1 and left `Object.Scale` unread. `InstanceForge`
+     now applies the stored scale, per local axis (1 when the object has none). The Forge cooking goes further,
+     because the game does not apply the scale alone: the `rtgo` drawn in place of an object is recentred on its
+     own origin, so its vertices are shifted back to the pivot of the object's own `mode` before scaling; and a
+     telescopic object (`ModeForge` 3) scales the reference dimensions of its type, not its model, stays at 1 on
+     the axes where all the sizes of its type have the same extent, and stretches around the centre of its box
+     where the reference resizes the model. These rules were measured and written by llampwall
+     (installation-08), and taken and adapted here.
+   - Evidence. Share of the triangles of the navigation mesh that have an object surface within 0.3 unit above or
+     below them, on eight Forge maps, at scale 1 (v1.5.0) and with this version: Outlook 41.9 to 87.6 %, Urban
+     Raid 53.0 to 93.8 %, Guardian 83.3 to 100 %, Corpo 78.0 to 100 %, Dynasty 93.5 to 99.1 %, Megapolis 77.2 to
+     100 %, Isolation 98.8 to 99.9 %, The Pit 28.3 to 99.8 %. The stored scale alone (no pivot, no telescoping)
+     worsens four of them.
+   - Effect on the output. The **Rendu** and **Relief** backgrounds of every Forge map change (on three maps
+     compared, 21 to 51 % of the render pixels and 23 to 54 % of the relief pixels); the **Plan** background, the
+     frame and the calibration did not move on them. The objects that were drawn too small or out of place no
+     longer scatter strokes over the map; objects that were drawn too small now cover what is under them, roofs
+     included. The cooking log counts the telescopic objects and the types whose pivot is assumed (no own
+     `mode` with the box of their `rtgo`: their base is put on the position).
+   - To do on your side. Settings tuned on the scale-1 drawing (types excluded from the drawing, area of interest)
+     should be checked again: the most extended types are not the same.
+
+3. **The relief data gain the stair risers and the walls of covered passages.**
+   - What changed. `CalculeTraits` fills two more families of `lines`, written like the others (tenths of a
+     pixel of the published frame, first point absolute, then offsets): `treads`, the risers of a staircase
+     that the navigation mesh smooths into a ramp, and `under`, the walls of a low floor that the top covers
+     (a tunnel, under a bridge). Both read the floors, so they need `CalculeSols` to run before; without floors
+     they are empty. `schemaVersion` stays 1; a reader takes a missing key as empty, so the reliefs already
+     published stay valid. The idea comes from OpenSpartan Cartographer (Den, MIT licence), which draws
+     these lines; its generator is not public, the computation is written here.
+   - Evidence. On synthetic meshes: a corridor under a bridge gives its two walls under the bridge only, not
+     its mouths; a 0.8 u overhang gives none; a staircase on a mesh ramp gives one riser per step and no step
+     line; a smooth ramp and a curb on a flat floor give no riser. On Recharge: 40 risers (40 u) on its
+     staircases and 66 walls of covered passages (183 u); the file gains 382 points.
+   - Effect on the output. Two keys more in `lines`; nothing else in the data or the image changes.
+   - To do on your side. Call `CalculeSols` before `CalculeTraits` (the order `CalculeRelief`, `CalculeSols`,
+     `CalculeTraits`), cook the reliefs again to get the new lines, and draw them for the floor shown.
+
+### Added
+
+- `BilanCuisson.ObjetsOutilsEditeur`.
+- `TraitsRelief.Contremarches` (`lines.treads`) and `TraitsRelief.Dessous` (`lines.under`);
+  `BilanTraits.Contremarches` and `BilanTraits.Dessous`.
+- Thresholds: `SeuilContremarche`, `PenteMinContremarche`, `RapportPalier`, `LongueurMinContremarche`,
+  `HauteurMinCouvert`, `LargeurMinCouvert`, `LongueurMinDessous`.
+- Plan per mode family (see the README): `CalculePlanParMode`, `OptionsPlanParMode`, `PlanParMode` and its
+  methods `FamilleDuRadical` and `RetraitDuRadical`, `RetraitFamille` and its method `Garde`, `RegionRetiree`,
+  `RaisonRetrait`, `BilanPlanParMode`, `BilanFamilleMode`, `BoitesDesFermants`; constants
+  `FamilleAutresModes`, `StatutFamilleDifferente`, `StatutFamilleIdentique`, `StatutFamilleRefusee`,
+  `StatutFamilleSansApparition`, `DegradationPlanParModeSansMaillage`, `DegradationPlanParModeSansVariante`,
+  `DegradationPlanParModeSansFermantEtiquete`, `PasPlanParMode`, `PartRetraitMax`, `AireRegionRetireeMin`,
+  `RayonFermantSansForme`. Nothing existing changes: the common plan, the backgrounds and the relief are the
+  same. Evidence: on synthetic meshes, a corridor closed outside Infection, a door and a gate open only in
+  Infection, a team blocker that removes nothing, a family without spawn point, a removal over the share
+  refused. On native maps, Live Fire removes 38.7 m2 (4.3 %) outside Infection and Streets 55.0 m2 (7.0 %);
+  Aquarius, Recharge, Behemoth, Launch Site and Bazaar remove nothing. On eight Forge maps, four differ (1.1
+  to 3.2 %) and one is refused (a wing of 38 % behind a door). The principle follows OpenSpartan Cartographer
+  (Den, MIT licence); the computation is written here.
+
 ## v1.5.0
 
 Requires `github.com/JGtm/halo-infinite-files-reader` v1.3.0. New dependency: `github.com/woozymasta/bcn`

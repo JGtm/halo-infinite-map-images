@@ -377,7 +377,7 @@ func TestReliefFormatJSON(t *testing.T) {
 	const attendu = `{"schemaVersion":1,"calibration":{"metersPerPixel":0.029,"originX":-10.5,"originY":28.25,` +
 		`"widthPx":1605,"heightPx":1771},"height":{"z0":0,"step":0.00390625,"low":0,"high":0},` +
 		`"floors":{"levels":[],"merge":0,"tolerance":0.3,"meshShare":0,"vertices":[],"faces":[]},` +
-		`"lines":{"steps":[],"contours":[],"outline":[]},"degradations":[]}`
+		`"lines":{"steps":[],"contours":[],"outline":[],"treads":[],"under":[]},"degradations":[]}`
 	if string(got) != attendu {
 		t.Errorf("JSON :\n%s\nattendu :\n%s", got, attendu)
 	}
