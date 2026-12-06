@@ -3,6 +3,34 @@
 Versions follow semantic versioning from v1.0.0: a breaking change means a new major version. The notes
 of each version are also published with its GitHub release; this file starts at v1.5.0.
 
+## v1.6.0 (in preparation)
+
+### Output changes
+
+1. **Two types are no longer death volumes.**
+   - What changed. `TypesVolumesDeMort` held four type identifiers. Two of them are not death volumes: the light
+     probe marker (-588988541, one per map, game object type 29) and the navigation mesh cutter (176825834, type
+     28). The table now holds the death volume (937132837) and the soft death volume (-1751270658), both of game
+     object type 15, with corrected labels. The two other types have a model: they are kept out of the drawing
+     by a separate rule and counted in the new field `BilanCuisson.ObjetsOutilsEditeur`.
+   - Bounding to the death volumes (`OptionsCuissonForge.RogneAuxVolumesDeMort`). Without the two types, the box
+     of the death volumes can be a local hazard of a few metres. The box is now refused when an anchor lies
+     outside it, and the map gets a degradation; a map that asks for the bounding and has no death volume gets
+     one too. A box set by hand (`BoiteUtile`) is not checked.
+   - Evidence. On the five maps that ask for the bounding, cooked with v1.5.0 and with this version: frame,
+     calibration and the three images (render, plan, relief) identical to the pixel. Before, the box was made
+     mostly by the cutters and the probe and held the whole map, so it removed nothing. Without the anchor
+     check, it would have kept 0 anchors out of 7 on one map and 9 out of 23 on another.
+   - Effect on the output. `BilanCuisson.VolumesDeMort` goes down by the probes and cutters of the map
+     (1 to 6 on the maps measured); `BilanCuisson.Degradations` gains one entry on a map that asks for the
+     bounding and cannot apply it. The drawing does not change.
+   - To do on your side. A map whose bounding is refused or impossible gains nothing from the setting and can
+     drop it.
+
+### Added
+
+- `BilanCuisson.ObjetsOutilsEditeur`.
+
 ## v1.5.0
 
 Requires `github.com/JGtm/halo-infinite-files-reader` v1.3.0. New dependency: `github.com/woozymasta/bcn`

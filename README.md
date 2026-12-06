@@ -314,6 +314,15 @@ copying them. They read; they decide nothing about a map.
   `CheminGeometrieForge` and `CheminDefinitionsForge` locate modules. `BSPInstances.Materiaux`,
   `BSPInstances.GlobalID` and `Noeud.InvAxes` and `InvPos` are new fields.
 
+### Output changes in v1.6.0
+
+- **Two types are no longer death volumes.** `TypesVolumesDeMort` keeps the death volume and the soft death
+  volume (game object type 15). The light probe marker and the navigation mesh cutter left it: they have a model,
+  so they are kept out of the drawing by their own rule and counted in `BilanCuisson.ObjetsOutilsEditeur`. The
+  bounding to the death volumes (`RogneAuxVolumesDeMort`) is refused, with a degradation, when its box leaves an
+  anchor outside: a death volume can bound a local hazard of a few metres. On the five maps measured that ask for
+  the bounding, the frame and the three images do not change.
+
 ### Output changes in v1.5.0
 
 Two fixes change what the renderer produces; nothing else does.

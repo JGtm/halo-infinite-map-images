@@ -242,6 +242,9 @@ type BilanCuisson struct {
 	ObjetsDessines   int
 	ObjetsSansModele int
 	VolumesDeMort    int
+	// ObjetsOutilsEditeur : objets Forge de l'editeur que le jeu ne dessine pas (sonde de lumiere,
+	// coupe de maillage de navigation), ecartes du dessin.
+	ObjetsOutilsEditeur int
 	// ObjetsExclus : objets Forge ecartes par TypesExclus.
 	ObjetsExclus int
 	// ObjetsFilaires : objets Forge ecartes par MinceurMin (branches, lianes, herbes).
