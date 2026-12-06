@@ -3,7 +3,7 @@
 Versions follow semantic versioning from v1.0.0: a breaking change means a new major version. The notes
 of each version are also published with its GitHub release; this file starts at v1.5.0.
 
-## v1.6.0 (in preparation)
+## v1.6.0 (2026-12-07)
 
 ### Output changes
 
