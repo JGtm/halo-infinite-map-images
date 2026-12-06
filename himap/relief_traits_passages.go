@@ -101,7 +101,7 @@ func (g *grilleTraits) contremarches(pile *pileDeSols) trace {
 	}
 	pente := PenteMinContremarche * g.mpp
 	t, _ := g.traceDesPas(g.pasOu(func(p, q int) bool {
-		if !g.connu[p] || !g.connu[q] || !(g.zone[p] || g.zone[q]) {
+		if !g.connu[p] || !g.connu[q] || (!g.zone[p] && !g.zone[q]) {
 			return false
 		}
 		d := g.haut[q] - g.haut[p]

@@ -519,12 +519,7 @@ func poseObjetsForge(ctx context.Context, r *Rendu, b *BilanCuisson,
 			"types", len(poseur.poses), "pivotsSupposes", poseur.pivotsSupposes, "objetsTelescopiques", telescopiques)
 	}()
 	for i, o := range opts.Objets {
-		if _, mort := TypesVolumesDeMort[o.TypeID]; mort {
-			b.VolumesDeMort++
-			continue
-		}
-		if _, outil := typesOutilsEditeur[o.TypeID]; outil {
-			b.ObjetsOutilsEditeur++
+		if compteObjetNonDessinable(b, o.TypeID) {
 			continue
 		}
 		m, ok := modeleDuType[o.TypeID]
@@ -574,6 +569,20 @@ func poseObjetsForge(ctx context.Context, r *Rendu, b *BilanCuisson,
 		}
 		b.ObjetsDessines++
 	}
+}
+
+// compteObjetNonDessinable dit si un type d'objet n'est jamais dessine (volume de mort ou outil
+// d'editeur) et, dans ce cas, le compte dans le bilan. Extrait de poseObjetsForge, a l'identique.
+func compteObjetNonDessinable(b *BilanCuisson, typeID int32) bool {
+	if _, mort := TypesVolumesDeMort[typeID]; mort {
+		b.VolumesDeMort++
+		return true
+	}
+	if _, outil := typesOutilsEditeur[typeID]; outil {
+		b.ObjetsOutilsEditeur++
+		return true
+	}
+	return false
 }
 
 // modeleTropFilaire dit si le modele d'un type couvre trop peu de son emprise au sol pour etre
