@@ -8,6 +8,8 @@ import (
 	"log"
 	"os"
 
+	"github.com/JGtm/halo-infinite-files-reader/himodule"
+	"github.com/JGtm/halo-infinite-files-reader/mapvar"
 	"github.com/JGtm/halo-infinite-map-images/himap"
 )
 
@@ -165,6 +167,66 @@ func ExampleCalculeRelief() {
 		log.Fatal(err)
 	}
 	if err := os.WriteFile("bazaar.relief.json", data, 0o644); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// Compute what the closers of each mode family remove from the common plan, then draw the plan of the
+// family of the mode played. The map variant (its `.mvar` bytes) gives the closers and the spawn points;
+// the Forge modules give the model box of the doors, gates and barriers, which are placed by their pivot.
+func ExampleCalculePlanParMode() {
+	ctx := context.Background()
+	deploy := "/path/to/Halo Infinite/deploy" // your install's deploy folder
+	maillage, _, err := himap.ChargeMaillageNatif(ctx, deploy, "ctf_bazaar")
+	if err != nil && !errors.Is(err, himap.ErrSansMaillage) {
+		log.Fatal(err)
+	}
+	var raw []byte // the bytes of the map variant, read by the files reader
+	variante, err := mapvar.Parse(raw)
+	if err != nil {
+		log.Fatal(err)
+	}
+	var spawns [][3]float64
+	for _, o := range variante.Objects {
+		if o.Type() == mapvar.ObjectTypeSpawnPoint {
+			spawns = append(spawns, [3]float64{o.Pos.X, o.Pos.Y, o.Pos.Z})
+		}
+	}
+	garde := himap.ComposantesRetenues(maillage, spawns, nil).Garde
+
+	// The model box of the closers that are not blockers, read once per map.
+	idx, err := himap.NewModuleIndex(himap.CheminDefinitionsForge(deploy), himap.CheminGeometrieForge(deploy),
+		deploy+"/pc/globals/common-rtx-new.module")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer idx.Close()
+	forge, err := himodule.Open(himap.CheminDefinitionsForge(deploy))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer forge.Close()
+	boites := himap.BoitesDesFermants(ctx, variante.Objects, idx, forge)
+
+	plan, err := himap.CalculePlanParMode(ctx, maillage, garde, variante, himap.OptionsPlanParMode{BoitesDesModeles: boites})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if plan.Bilan.Degradation != "" {
+		log.Print(plan.Bilan.Degradation) // no mesh, no variant or no closer tagged by mode: common plan only
+	}
+	for _, f := range plan.Familles {
+		log.Printf("family %s removes %.1f m2 (%.1f %%) in %d regions", f.Famille, f.Aire, 100*f.Part, len(f.Regions))
+	}
+
+	// The mode played, as the radical of the closer tags ("infection", "ctf", ...).
+	retrait, ok := plan.RetraitDuRadical("infection")
+	g := garde
+	if ok {
+		g = retrait.Garde(maillage, garde)
+	}
+	if _, err := himap.PlanPNG(maillage, g, himap.CalageFond{OrigineX: -30.2, OrigineY: 16.4, MetresParPixel: 0.034,
+		Largeur: 1500, Hauteur: 1100}); err != nil {
 		log.Fatal(err)
 	}
 }

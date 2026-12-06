@@ -79,12 +79,15 @@ const (
 const (
 	// PasPlanParMode : pas par defaut, en metres monde, de la grille d'echantillons des faces.
 	PasPlanParMode = 0.1
-	// PartRetraitMax : part maximale du plan commun qu'une famille peut retirer. Mesure sur les
-	// quatre cartes natives temoins (le plus grand retrait est Streets hors Infection) ; au-dela,
-	// une erreur d'emprise ou de connexite est plus probable qu'une vraie fermeture.
+	// PartRetraitMax : part maximale du plan commun qu'une famille peut retirer. Sur les cartes
+	// natives, une fermeture de mode retire au plus 7 % du plan (Streets hors Infection) ; au-dela
+	// du triple, une erreur d'emprise ou de connexite est plus probable qu'une vraie fermeture.
+	// Une carte Forge peut fermer une aile entiere derriere une porte (38 % sur l'une d'elles) :
+	// l'appelant qui l'accepte releve OptionsPlanParMode.PartMax.
 	PartRetraitMax = 0.25
 	// AireRegionRetireeMin : aire minimale, en m2, d'une region retiree. En dessous, la zone est
-	// un recoin contre un petit bloqueur, pas un passage ferme (mesure sur les cartes temoins).
+	// un recoin contre un petit bloqueur, pas un passage ferme. Sur les cartes mesurees, aucune
+	// region n'est sous ce seuil ; la plus petite fait 1,6 m2 (une niche d'une carte Forge).
 	AireRegionRetireeMin = 1.0
 )
 

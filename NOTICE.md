@@ -35,6 +35,10 @@ telescopic object, `himap/pose_forge.go` and `himap/telescopage_forge.go`) follo
 by llampwall in installation-08 (`internal/mapexport/origine_forge.go` and `telescopage_forge.go`), taken and
 adapted here, with part of their tests.
 
+The principle of the plan per mode family in v1.6.0 (`himap/plan_par_mode*.go`: the plan shows where a player
+can go in the mode played) follows OpenSpartan Cartographer by Den (MIT licence). Its generator is not public:
+the computation is written here and no code of it is included.
+
 ## Dependencies
 
 - `github.com/JGtm/halo-infinite-files-reader` (GPL-3.0 through `ooz`, see its `NOTICE.md`).

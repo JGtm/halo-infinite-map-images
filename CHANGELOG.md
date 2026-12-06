@@ -73,6 +73,19 @@ of each version are also published with its GitHub release; this file starts at 
   `BilanTraits.Contremarches` and `BilanTraits.Dessous`.
 - Thresholds: `SeuilContremarche`, `PenteMinContremarche`, `RapportPalier`, `LongueurMinContremarche`,
   `HauteurMinCouvert`, `LargeurMinCouvert`, `LongueurMinDessous`.
+- Plan per mode family (see the README): `CalculePlanParMode`, `OptionsPlanParMode`, `PlanParMode` and its
+  methods `FamilleDuRadical` and `RetraitDuRadical`, `RetraitFamille` and its method `Garde`, `RegionRetiree`,
+  `RaisonRetrait`, `BilanPlanParMode`, `BilanFamilleMode`, `BoitesDesFermants`; constants
+  `FamilleAutresModes`, `StatutFamilleDifferente`, `StatutFamilleIdentique`, `StatutFamilleRefusee`,
+  `StatutFamilleSansApparition`, `DegradationPlanParModeSansMaillage`, `DegradationPlanParModeSansVariante`,
+  `DegradationPlanParModeSansFermantEtiquete`, `PasPlanParMode`, `PartRetraitMax`, `AireRegionRetireeMin`,
+  `RayonFermantSansForme`. Nothing existing changes: the common plan, the backgrounds and the relief are the
+  same. Evidence: on synthetic meshes, a corridor closed outside Infection, a door and a gate open only in
+  Infection, a team blocker that removes nothing, a family without spawn point, a removal over the share
+  refused. On native maps, Live Fire removes 38.7 m2 (4.3 %) outside Infection and Streets 55.0 m2 (7.0 %);
+  Aquarius, Recharge, Behemoth, Launch Site and Bazaar remove nothing. On eight Forge maps, four differ (1.1
+  to 3.2 %) and one is refused (a wing of 38 % behind a door). The principle follows OpenSpartan Cartographer
+  (Den, MIT licence); the computation is written here.
 
 ## v1.5.0
 

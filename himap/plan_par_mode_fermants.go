@@ -44,7 +44,8 @@ const (
 // ordreAxesNom : pour chaque nombre du nom d'un bloqueur (dans l'ordre), l'axe local de l'objet
 // qu'il mesure (0 avant, 1 gauche, 2 haut). Le premier nombre va sur l'axe gauche : sur Streets,
 // trois « 16x4x4 » d'avant +X, decales en Y, ne forment la paroi qui prolonge les portes de la
-// ruelle que dans cette lecture.
+// ruelle que dans cette lecture. Sur les cartes Forge, le maillage sous les parois minces ne
+// tranche pas : aucune des deux lectures n'y laisse nettement moins de maillage.
 var ordreAxesNom = [3]int{1, 0, 2}
 
 var reDimensionsNom = regexp.MustCompile(`(\d+)x(\d+)x(\d+)$`)
