@@ -239,7 +239,7 @@ come out smaller, larger or shifted, and the published frame is the reference. I
 - `Zone`, the kept zone as a mask: the kept faces of the mesh widened by `MargeNavmesh`, narrow passages
   closed, enclosed hollows filled, specks (under `AireMinAnneau`) dropped; without a mesh, the extent of
   the matter;
-- `Donnees`, the content of the `.relief.json` file (`DonneesRelief`): the frame the image was projected to
+- `Donnees`, the content of the `.relief.json.gz` file (gzip-compressed; never a bare `.json`, which a replay background index would take for a sidecar) (`DonneesRelief`): the frame the image was projected to
   (a consumer compares it to the frame of the published background: if they differ the relief is stale),
   the height range, the share of the zone whose height comes from the mesh, the degradations as codes;
 - `Bilan`, what the computation measured (counts, share, frame offset, matter lost outside the frame).
@@ -461,12 +461,11 @@ The origin of the data files and the rights they do not carry are in [`NOTICE.md
 
 ## Contributing
 
-Issues and pull requests on `github.com/JGtm/LevelUp`, with the path prefix `libs/himap/` in the
-title. From the module directory: `go vet ./... && go test ./...`; the tests that read the game
+Issues and pull requests on this repository. From the module directory: `go vet ./... && go test ./...`; the tests that read the game
 sit behind the `gamefiles` build tag and take tens of minutes (`go test -tags gamefiles`). The
 repository convention is French-language code comments and many French identifiers (`Rendu`,
 `Ancres`, `Cuit...`), so expect them in the source. Design:
-[ADR 0041](../../docs/adr/0041-go-modules-under-libs.md) (modules under `libs/`).
+[ADR 0041](https://github.com/JGtm/LevelUp/blob/main/docs/adr/0041-go-modules-under-libs.md) (modules under `libs/`, before this repository was split out).
 
 ## Not affiliated
 

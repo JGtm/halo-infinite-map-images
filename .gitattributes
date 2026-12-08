@@ -1,0 +1,7 @@
+# Line endings: LF in the repository and on checkout, Windows included. Tests compare frozen
+# references (goldens, tables, datasets) byte for byte: a CRLF makes them fail.
+* text=auto eol=lf
+*.png binary
+*.webp binary
+*.jpg binary
+*.gz binary
